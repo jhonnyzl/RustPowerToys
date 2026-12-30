@@ -23,7 +23,7 @@ Funciones de **Microsoft PowerToys** reescritas en **Rust** nativo para Windows 
 <p align="center">
   <img src="assets/screenshots/quick_access.png" alt="Acceso rápido" width="460" />
   &nbsp;&nbsp;
-  <img src="assets/screenshots/tray_menu.png" alt="Menú de bandeja del sistema" width="280" />
+  <img src="assets/screenshots/tray_menu_v020.png" alt="Menú de bandeja del sistema" width="280" />
 </p>
 
 ### FancyZones (Editor por monitor y zonas flotantes)
