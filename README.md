@@ -2,14 +2,14 @@
 
 Funciones de **Microsoft PowerToys** reescritas en **Rust** nativo para Windows (Win32 + GDI/SDF antialiased), ligeras y rápidas.
 
-> **v0.1.0** — Ejecutable principal de **~700 KB** e instalador autónomo de **~1 MB** (conserva tus configuraciones al actualizar).
+> **v0.2.0** — Ejecutable principal de **~700 KB** e instalador autónomo de **~1 MB** (conserva tus configuraciones al actualizar y avisa si hay nuevas versiones en GitHub).
 
 ## Herramientas incluidas
 
 | Herramienta | Atajo | Descripción |
 | :--- | :--- | :--- |
 | **Acceso rápido** | `Ctrl + Shift + Q` | Panel flotante en la esquina inferior derecha del monitor principal con tarjetas reordenables mediante arrastrar y soltar, cierre al hacer clic fuera y animación *fade in/out*. |
-| **FancyZones** | `Ctrl + Shift + Z` | Editor de zonas por monitor con presets (`Ninguna`, `3 Columnas`, `2 Filas`, `2 × 2`, `Prioritario`, `1 + 2`, `Personalizado`), **zonas flotantes** (`+ Flotante`) superpuestas y movibles con el mouse, redimensionado con asas laterales y esquinas, edición en píxeles, margen para dock/barra inferior y atajo configurable para arrastrar (predeterminado `Shift + Arrastrar`). |
+| **FancyZones** | `Ctrl + Shift + Z` | Editor de zonas por monitor con presets (`Ninguna`, `3 Columnas`, `2 Filas`, `2 × 2`, `Prioritario`, `1 + 2`, `Personalizado`), **zonas flotantes** (`+ Flotante`) superpuestas y movibles con el mouse, **Hover Max** (menú estilo Windows 11 al pasar el mouse por el botón de maximizar en apps clásicas y con barra personalizada), redimensionado con asas laterales y esquinas, edición en píxeles, margen para dock/barra inferior y atajo configurable para arrastrar (predeterminado `Shift + Arrastrar`). |
 | **Selector de colores** | `Ctrl + Shift + C` | Muestreador rápido sin ocultar la barra de tareas ni el dock, historial de colores y editor con conversiones (`HEX`, `RGB`, `HSL`) y paleta de tonos. |
 | **Regla de pantalla** | `Ctrl + Shift + M` | Regla fluida multimonitor con detección de bordes por gradiente local y modos de medición. |
 | **Always on Top** | `Ctrl + Shift + T` | Fija ventanas en primer plano con borde personalizable (color, grosor, opacidad), atajo editable con captura en tiempo real y control de opacidad. |
@@ -59,7 +59,7 @@ Funciones de **Microsoft PowerToys** reescritas en **Rust** nativo para Windows 
 ## Bandeja del sistema
 
 - **Clic izquierdo**: abre/cierra el panel de Acceso rápido.
-- **Clic derecho**: menú contextual Fluent con versión, accesos directos y opción **Iniciar con Windows** (mantiene el menú abierto al alternar).
+- **Clic derecho**: menú contextual Fluent con versión, accesos directos, **`Buscar actualizaciones`** (cambia a **`¡Actualizar a vX.Y.Z!`** en verde cuando detecta un nuevo release en GitHub y descarga/ejecuta el instalador con un clic) y opción **Iniciar con Windows** (mantiene el menú abierto al alternar).
 
 ## Compilar desde código fuente
 

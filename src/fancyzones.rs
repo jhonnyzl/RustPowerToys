@@ -12,13 +12,16 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_MENU, VK_RETURN, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetForegroundWindow,
-    GetWindowRect, KillTimer, PostMessageW, SendMessageW, SetForegroundWindow, SetTimer,
-    SetWindowPos, ShowWindow, EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZESTART, HMENU,
-    HTCAPTION, HWND_TOPMOST, IDC_ARROW, SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE,
-    SW_SHOW, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_CHAR, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCLBUTTONDOWN, WM_TIMER, WS_EX_LAYERED,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetAncestor, GetClassNameW, GetCursorPos,
+    GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsWindow,
+    IsWindowVisible, KillTimer, PostMessageW, SendMessageTimeoutW, SendMessageW,
+    SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow, WindowFromPoint,
+    EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZESTART, GA_ROOT, GWL_STYLE, HMENU, HTCAPTION,
+    HTMAXBUTTON, HWND_TOPMOST, IDC_ARROW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SWP_NOACTIVATE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+    WM_APP, WM_CHAR, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST,
+    WM_NCLBUTTONDOWN, WM_TIMER, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_POPUP, WS_THICKFRAME,
 };
 
 use crate::config::{preset_zones, AppConfig, LayoutPreset, MonitorZoneConfig, ZoneNorm};
@@ -30,6 +33,10 @@ use crate::win_utils::{
 pub const WM_CONFIG_UPDATED: u32 = WM_APP + 20;
 const TIMER_DRAG_POLL: usize = 101;
 const TIMER_FZ_SAVED: usize = 102;
+const TIMER_MAX_HOVER: usize = 103;
+
+const FLYOUT_W: i32 = 240;
+const FLYOUT_H: i32 = 148;
 
 const ED_W: i32 = 1140;
 const ED_H: i32 = 790;
@@ -72,6 +79,7 @@ enum EdHit {
     ResetBtn,
     DragHotkeyBtn,
     AddFloating,
+    MaxHoverToggle,
     ApplyBtn,
 }
 
@@ -131,12 +139,29 @@ struct EditorState {
     reset_rect: RECT,
     drag_hotkey_rect: RECT,
     add_floating_rect: RECT,
+    max_hover_rect: RECT,
     apply_rect: RECT,
+}
+
+struct FlyoutState {
+    hwnd: HWND,
+    visible: bool,
+    win_x: i32,
+    win_y: i32,
+    target_hwnd: Option<HWND>,
+    hover_candidate: Option<HWND>,
+    hover_ticks: u8,
+    leave_ticks: u8,
+    zones: Vec<RECT>,
+    zone_floating: Vec<bool>,
+    mini_rects: Vec<RECT>,
+    hovered_idx: Option<usize>,
 }
 
 thread_local! {
     static DRAG_STATE: RefCell<Option<DragState>> = const { RefCell::new(None) };
     static EDITOR_STATE: RefCell<Option<EditorState>> = const { RefCell::new(None) };
+    static FLYOUT_STATE: RefCell<Option<FlyoutState>> = const { RefCell::new(None) };
 }
 
 pub fn compute_zone_rects(work: &RECT, zones: &[ZoneNorm], spacing: i32) -> Vec<RECT> {
@@ -202,6 +227,7 @@ pub fn init_fancyzones(main_hwnd: HWND, config: AppConfig) {
         )
     };
 
+    let enable_max_hover_timer = config.fancyzones_max_hover;
     DRAG_STATE.with(|cell| {
         *cell.borrow_mut() = Some(DragState {
             active_hwnd: None,
@@ -218,12 +244,58 @@ pub fn init_fancyzones(main_hwnd: HWND, config: AppConfig) {
             cycle_index: 0,
         });
     });
+
+    let fly_class = "RustPowerToys_FZSnapFlyout";
+    let _ = register_window_class(fly_class, Some(flyout_wnd_proc), IDC_ARROW);
+    let wide_fly_class = to_wide(fly_class);
+    let wide_fly_title = to_wide("FancyZones Snap Flyout");
+    let fly_hwnd = unsafe {
+        CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            PCWSTR(wide_fly_class.as_ptr()),
+            PCWSTR(wide_fly_title.as_ptr()),
+            WS_POPUP,
+            0,
+            0,
+            FLYOUT_W,
+            FLYOUT_H,
+            HWND::default(),
+            HMENU::default(),
+            None,
+            None,
+        )
+        .unwrap_or_default()
+    };
+
+    FLYOUT_STATE.with(|cell| {
+        *cell.borrow_mut() = Some(FlyoutState {
+            hwnd: fly_hwnd,
+            visible: false,
+            win_x: 0,
+            win_y: 0,
+            target_hwnd: None,
+            hover_candidate: None,
+            hover_ticks: 0,
+            leave_ticks: 0,
+            zones: Vec::new(),
+            zone_floating: Vec::new(),
+            mini_rects: Vec::new(),
+            hovered_idx: None,
+        });
+    });
+
+    if enable_max_hover_timer {
+        unsafe {
+            let _ = SetTimer(main_hwnd, TIMER_MAX_HOVER, 110, None);
+        }
+    }
 }
 
 pub fn shutdown_fancyzones() {
     DRAG_STATE.with(|cell| {
         if let Some(st) = cell.borrow_mut().take() {
             unsafe {
+                let _ = KillTimer(st.main_hwnd, TIMER_MAX_HOVER);
                 if !st.hook.is_invalid() {
                     let _ = UnhookWinEvent(st.hook);
                 }
@@ -233,14 +305,39 @@ pub fn shutdown_fancyzones() {
             }
         }
     });
+    FLYOUT_STATE.with(|cell| {
+        if let Some(fs) = cell.borrow_mut().take() {
+            unsafe {
+                if !fs.hwnd.0.is_null() {
+                    let _ = DestroyWindow(fs.hwnd);
+                }
+            }
+        }
+    });
 }
 
 pub fn update_fancyzones_config(config: AppConfig) {
-    DRAG_STATE.with(|cell| {
+    let want_hover = config.fancyzones_max_hover;
+    let main_hwnd = DRAG_STATE.with(|cell| {
         if let Some(st) = cell.borrow_mut().as_mut() {
             st.config = config;
+            Some(st.main_hwnd)
+        } else {
+            None
         }
     });
+    if let Some(mh) = main_hwnd {
+        unsafe {
+            if want_hover {
+                let _ = SetTimer(mh, TIMER_MAX_HOVER, 110, None);
+            } else {
+                let _ = KillTimer(mh, TIMER_MAX_HOVER);
+            }
+        }
+    }
+    if !want_hover {
+        hide_snap_flyout();
+    }
 }
 
 fn snap_window_to_rect(hwnd: HWND, target: &RECT) {
@@ -381,6 +478,10 @@ fn drag_mods_label(mods: u32) -> &'static str {
 }
 
 pub fn handle_drag_timer(timer_id: usize) -> bool {
+    if timer_id == TIMER_MAX_HOVER {
+        handle_max_hover_timer();
+        return true;
+    }
     if timer_id != TIMER_DRAG_POLL {
         return false;
     }
@@ -544,6 +645,452 @@ unsafe extern "system" fn overlay_wnd_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+// ============================================================================
+// Windows 11-style Snap Layouts Flyout (hover over Maximize button)
+// ============================================================================
+
+fn hide_snap_flyout() {
+    FLYOUT_STATE.with(|cell| {
+        if let Some(fs) = cell.borrow_mut().as_mut() {
+            fs.hover_candidate = None;
+            fs.hover_ticks = 0;
+            fs.leave_ticks = 0;
+            if fs.visible {
+                fs.visible = false;
+                fs.target_hwnd = None;
+                fs.hovered_idx = None;
+                unsafe {
+                    if !fs.hwnd.0.is_null() {
+                        let _ = ShowWindow(fs.hwnd, SW_HIDE);
+                    }
+                }
+            }
+        }
+    });
+}
+
+fn is_shell_or_own_window(hwnd: HWND) -> bool {
+    unsafe {
+        if hwnd.0.is_null() || !IsWindow(hwnd).as_bool() || !IsWindowVisible(hwnd).as_bool() {
+            return true;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == std::process::id() {
+            return true;
+        }
+        let mut buf = [0u16; 64];
+        let len = GetClassNameW(hwnd, &mut buf);
+        if len > 0 {
+            let cls = String::from_utf16_lossy(&buf[..len as usize]);
+            if matches!(
+                cls.as_str(),
+                "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+            ) {
+                return true;
+            }
+        }
+        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        if (style & (WS_MAXIMIZEBOX.0 | WS_THICKFRAME.0)) == 0 {
+            return true;
+        }
+        false
+    }
+}
+
+fn is_point_in_max_button_rect(root: HWND, pt: POINT) -> bool {
+    unsafe {
+        let mut ext_rc = RECT::default();
+        let got_ext = DwmGetWindowAttribute(
+            root,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut ext_rc as *mut _ as *mut _,
+            std::mem::size_of::<RECT>() as u32,
+        )
+        .is_ok();
+        if !got_ext && GetWindowRect(root, &mut ext_rc).is_err() {
+            return false;
+        }
+        let w = ext_rc.right - ext_rc.left;
+        let h = ext_rc.bottom - ext_rc.top;
+        if w < 260 || h < 180 {
+            return false;
+        }
+        // Standard Windows 10/11 caption buttons at top-right: [min][max][close]
+        // Close button is ~46px wide at far right; Maximize is ~46px wide next to it.
+        // Height covers both classic (32px) and modern tab/custom titlebars (up to ~44px).
+        let max_left = ext_rc.right - 96;
+        let max_right = ext_rc.right - 44;
+        let max_top = ext_rc.top - 2;
+        let max_bottom = ext_rc.top + 44;
+        pt.x >= max_left && pt.x <= max_right && pt.y >= max_top && pt.y <= max_bottom
+    }
+}
+
+fn hit_test_max_button(pt: POINT) -> Option<HWND> {
+    unsafe {
+        let under = WindowFromPoint(pt);
+        if under.0.is_null() {
+            return None;
+        }
+        let root = GetAncestor(under, GA_ROOT);
+        if is_shell_or_own_window(root) {
+            return None;
+        }
+        let lp = ((pt.y as u16 as usize) << 16) | (pt.x as u16 as usize);
+        let mut result = 0usize;
+        let ok = SendMessageTimeoutW(
+            root,
+            WM_NCHITTEST,
+            WPARAM(0),
+            LPARAM(lp as isize),
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            45,
+            Some(&mut result),
+        );
+        if ok.0 != 0 {
+            let hit = result as i32;
+            if hit == (HTMAXBUTTON as i32) {
+                return Some(root);
+            }
+            // Never override explicit Close (20) or Minimize (8) hits
+            if hit == 20 || hit == 8 {
+                return None;
+            }
+        }
+        // Also test the child window under cursor (UWP / Electron / custom chrome)
+        if under != root {
+            let mut child_res = 0usize;
+            let ok_c = SendMessageTimeoutW(
+                under,
+                WM_NCHITTEST,
+                WPARAM(0),
+                LPARAM(lp as isize),
+                SMTO_ABORTIFHUNG | SMTO_BLOCK,
+                35,
+                Some(&mut child_res),
+            );
+            if ok_c.0 != 0 {
+                let chit = child_res as i32;
+                if chit == (HTMAXBUTTON as i32) {
+                    return Some(root);
+                }
+                if chit == 20 || chit == 8 {
+                    return None;
+                }
+            }
+        }
+        // Geometry fallback for custom-drawn titlebars returning HTCLIENT/HTCAPTION
+        if is_point_in_max_button_rect(root, pt) {
+            return Some(root);
+        }
+        None
+    }
+}
+
+fn handle_max_hover_timer() {
+    let enabled = DRAG_STATE.with(|c| {
+        c.borrow()
+            .as_ref()
+            .is_some_and(|s| s.config.fancyzones_max_hover && s.active_hwnd.is_none())
+    });
+    if !enabled {
+        hide_snap_flyout();
+        return;
+    }
+
+    let mut pt = POINT::default();
+    unsafe {
+        let _ = GetCursorPos(&mut pt);
+    }
+
+    let currently_visible = FLYOUT_STATE.with(|c| c.borrow().as_ref().is_some_and(|f| f.visible));
+    if currently_visible {
+        let inside_flyout = FLYOUT_STATE.with(|c| {
+            c.borrow().as_ref().is_some_and(|f| {
+                pt.x >= f.win_x - 10
+                    && pt.x <= f.win_x + FLYOUT_W + 10
+                    && pt.y >= f.win_y - 18
+                    && pt.y <= f.win_y + FLYOUT_H + 10
+            })
+        });
+        let still_on_max = hit_test_max_button(pt).is_some();
+        if inside_flyout || still_on_max {
+            FLYOUT_STATE.with(|c| {
+                if let Some(f) = c.borrow_mut().as_mut() {
+                    f.leave_ticks = 0;
+                }
+            });
+        } else {
+            let should_hide = FLYOUT_STATE.with(|c| {
+                let mut b = c.borrow_mut();
+                let Some(f) = b.as_mut() else { return false };
+                f.leave_ticks = f.leave_ticks.saturating_add(1);
+                f.leave_ticks >= 2
+            });
+            if should_hide {
+                hide_snap_flyout();
+            }
+        }
+        return;
+    }
+
+    let Some(target) = hit_test_max_button(pt) else {
+        FLYOUT_STATE.with(|c| {
+            if let Some(f) = c.borrow_mut().as_mut() {
+                f.hover_candidate = None;
+                f.hover_ticks = 0;
+            }
+        });
+        return;
+    };
+
+    let should_open = FLYOUT_STATE.with(|c| {
+        let mut b = c.borrow_mut();
+        let Some(f) = b.as_mut() else { return false };
+        if f.hover_candidate == Some(target) {
+            f.hover_ticks = f.hover_ticks.saturating_add(1);
+        } else {
+            f.hover_candidate = Some(target);
+            f.hover_ticks = 1;
+        }
+        f.hover_ticks >= 2
+    });
+
+    if should_open {
+        show_snap_flyout(target, pt);
+    }
+}
+
+fn show_snap_flyout(target_hwnd: HWND, pt: POINT) {
+    let hmon = unsafe { MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST) };
+    let Some(mon) = monitor_info_from_hmonitor(hmon) else { return };
+    let (eff_work, zones_norm, spacing) = DRAG_STATE.with(|c| {
+        let b = c.borrow();
+        let Some(st) = b.as_ref() else {
+            return (mon.work, Vec::new(), 12);
+        };
+        let mc = st.config.config_for_monitor(&mon.key);
+        (mc.effective_work(mon.work), mc.active_zones(), mc.zone_spacing)
+    });
+    if zones_norm.is_empty() {
+        return;
+    }
+    let real_zones = compute_zone_rects(&eff_work, &zones_norm, spacing);
+    let zone_floating: Vec<bool> = zones_norm.iter().map(|z| z.is_floating).collect();
+
+    let pad = 12;
+    let mini_canvas = RECT {
+        left: pad,
+        top: 28,
+        right: FLYOUT_W - pad,
+        bottom: FLYOUT_H - pad,
+    };
+    let mini_rects = compute_zone_rects(&mini_canvas, &zones_norm, 4);
+
+    let win_x = (pt.x - FLYOUT_W / 2 - 24).clamp(mon.work.left + 8, mon.work.right - FLYOUT_W - 8);
+    let win_y = (pt.y + 18).clamp(mon.work.top + 8, mon.work.bottom - FLYOUT_H - 8);
+
+    FLYOUT_STATE.with(|c| {
+        if let Some(f) = c.borrow_mut().as_mut() {
+            f.win_x = win_x;
+            f.win_y = win_y;
+            f.target_hwnd = Some(target_hwnd);
+            f.zones = real_zones;
+            f.zone_floating = zone_floating;
+            f.mini_rects = mini_rects;
+            f.hovered_idx = None;
+            f.visible = true;
+            f.leave_ticks = 0;
+        }
+    });
+
+    render_snap_flyout();
+    FLYOUT_STATE.with(|c| {
+        if let Some(f) = c.borrow().as_ref() {
+            unsafe {
+                let _ = SetWindowPos(
+                    f.hwnd,
+                    HWND_TOPMOST,
+                    f.win_x,
+                    f.win_y,
+                    FLYOUT_W,
+                    FLYOUT_H,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                );
+            }
+        }
+    });
+}
+
+fn render_snap_flyout() {
+    FLYOUT_STATE.with(|c| {
+        let b = c.borrow();
+        let Some(f) = b.as_ref() else { return };
+        if !f.visible || f.hwnd.0.is_null() {
+            return;
+        }
+        let Some(mut surf) = AlphaSurface::new(FLYOUT_W, FLYOUT_H) else { return };
+        surf.clear(0);
+        surf.fill_rounded_rect(0, 0, FLYOUT_W, FLYOUT_H, 10, 248, 30, 32, 38);
+        surf.draw_rounded_rect_outline(0, 0, FLYOUT_W, FLYOUT_H, 10, 185, 92, 98, 112);
+
+        let font_hdr = create_ui_font(12, true, false);
+        let font_num = create_ui_font(13, true, false);
+        surf.draw_text(
+            "FancyZones — Encajar ventana",
+            12,
+            6,
+            FLYOUT_W - 24,
+            18,
+            font_hdr,
+            195,
+            205,
+            220,
+            (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
+        );
+
+        for pass in 0..2 {
+            let want_flt = pass == 1;
+            for (i, rc) in f.mini_rects.iter().enumerate() {
+                let is_flt = f.zone_floating.get(i).copied().unwrap_or(false);
+                if is_flt != want_flt {
+                    continue;
+                }
+                let is_hov = f.hovered_idx == Some(i);
+                let (r, g, b_col) = if is_flt {
+                    if is_hov { (138, 82, 224) } else { (88, 56, 152) }
+                } else if is_hov {
+                    (0, 130, 232)
+                } else {
+                    (58, 66, 82)
+                };
+                let alpha = if is_flt && !is_hov { 215 } else { 255 };
+                surf.fill_rounded_rect(
+                    rc.left,
+                    rc.top,
+                    rc.right - rc.left,
+                    rc.bottom - rc.top,
+                    5,
+                    alpha,
+                    r,
+                    g,
+                    b_col,
+                );
+                let (br, bg, bb) = if is_flt {
+                    (220, 175, 255)
+                } else if is_hov {
+                    (140, 210, 255)
+                } else {
+                    (115, 128, 148)
+                };
+                surf.draw_rounded_rect_outline(
+                    rc.left,
+                    rc.top,
+                    rc.right - rc.left,
+                    rc.bottom - rc.top,
+                    5,
+                    220,
+                    br,
+                    bg,
+                    bb,
+                );
+                surf.draw_text(
+                    &format!("{}", i + 1),
+                    rc.left,
+                    rc.top,
+                    rc.right - rc.left,
+                    rc.bottom - rc.top,
+                    font_num,
+                    255,
+                    255,
+                    255,
+                    (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
+                );
+            }
+        }
+
+        unsafe {
+            let _ = DeleteObject(font_hdr);
+            let _ = DeleteObject(font_num);
+        }
+        surf.present(f.hwnd, f.win_x, f.win_y);
+    });
+}
+
+fn flyout_hit_index(f: &FlyoutState, x: i32, y: i32) -> Option<usize> {
+    for (i, rc) in f.mini_rects.iter().enumerate().rev() {
+        if f.zone_floating.get(i).copied().unwrap_or(false)
+            && x >= rc.left
+            && x <= rc.right
+            && y >= rc.top
+            && y <= rc.bottom
+        {
+            return Some(i);
+        }
+    }
+    for (i, rc) in f.mini_rects.iter().enumerate().rev() {
+        if x >= rc.left && x <= rc.right && y >= rc.top && y <= rc.bottom {
+            return Some(i);
+        }
+    }
+    None
+}
+
+unsafe extern "system" fn flyout_wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match msg {
+        WM_MOUSEMOVE => {
+            let x = (lparam.0 & 0xFFFF) as i16 as i32;
+            let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            let changed = FLYOUT_STATE.with(|c| {
+                let mut b = c.borrow_mut();
+                let Some(f) = b.as_mut() else { return false };
+                f.leave_ticks = 0;
+                let h = flyout_hit_index(f, x, y);
+                if f.hovered_idx != h {
+                    f.hovered_idx = h;
+                    true
+                } else {
+                    false
+                }
+            });
+            if changed {
+                render_snap_flyout();
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONDOWN => {
+            let x = (lparam.0 & 0xFFFF) as i16 as i32;
+            let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            let snap_cmd = FLYOUT_STATE.with(|c| {
+                let b = c.borrow();
+                let f = b.as_ref()?;
+                let idx = flyout_hit_index(f, x, y)?;
+                let target = f.target_hwnd?;
+                let rc = *f.zones.get(idx)?;
+                Some((target, rc))
+            });
+            hide_snap_flyout();
+            if let Some((target, rc)) = snap_cmd {
+                snap_window_to_rect(target, &rc);
+            }
+            LRESULT(0)
+        }
+        WM_KEYDOWN => {
+            if wparam.0 as u16 == VK_ESCAPE.0 {
+                hide_snap_flyout();
+            }
+            LRESULT(0)
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
 }
 
 // ============================================================================
@@ -804,27 +1351,28 @@ pub fn open_zone_editor(main_hwnd: HWND, config: &AppConfig) {
             saved_ticks: 0,
             monitor_tab_rects: Vec::new(),
             preset_btns,
-            preview_rect: RECT { left: 24, top: 146, right: ED_W - 24, bottom: ED_H - 168 },
+            preview_rect: RECT { left: 24, top: 146, right: ED_W - 24, bottom: ED_H - 180 },
             zone_preview_rects: Vec::new(),
             handle_rects: Vec::new(),
             close_rect: RECT { left: ED_W - 46, top: 10, right: ED_W - 10, bottom: 40 },
-            spacing_minus_rect: RECT { left: 108, top: ED_H - 148, right: 138, bottom: ED_H - 114 },
-            spacing_plus_rect: RECT { left: 196, top: ED_H - 148, right: 226, bottom: ED_H - 114 },
-            dock_minus_rect: RECT { left: 320, top: ED_H - 148, right: 350, bottom: ED_H - 114 },
-            dock_plus_rect: RECT { left: 408, top: ED_H - 148, right: 438, bottom: ED_H - 114 },
-            width_minus_rect: RECT { left: 514, top: ED_H - 148, right: 544, bottom: ED_H - 114 },
-            width_input_rect: RECT { left: 548, top: ED_H - 148, right: 632, bottom: ED_H - 114 },
-            width_plus_rect: RECT { left: 636, top: ED_H - 148, right: 666, bottom: ED_H - 114 },
-            height_minus_rect: RECT { left: 732, top: ED_H - 148, right: 762, bottom: ED_H - 114 },
-            height_input_rect: RECT { left: 766, top: ED_H - 148, right: 850, bottom: ED_H - 114 },
-            height_plus_rect: RECT { left: 854, top: ED_H - 148, right: 884, bottom: ED_H - 114 },
-            split_h_rect: RECT { left: 24, top: ED_H - 98, right: 140, bottom: ED_H - 60 },
-            split_v_rect: RECT { left: 150, top: ED_H - 98, right: 266, bottom: ED_H - 60 },
-            delete_rect: RECT { left: 276, top: ED_H - 98, right: 392, bottom: ED_H - 60 },
-            reset_rect: RECT { left: 402, top: ED_H - 98, right: 518, bottom: ED_H - 60 },
-            drag_hotkey_rect: RECT { left: 534, top: ED_H - 98, right: 774, bottom: ED_H - 60 },
-            add_floating_rect: RECT { left: 786, top: ED_H - 98, right: 940, bottom: ED_H - 60 },
-            apply_rect: RECT { left: ED_W - 224, top: ED_H - 60, right: ED_W - 24, bottom: ED_H - 20 },
+            spacing_minus_rect: RECT { left: 108, top: ED_H - 160, right: 138, bottom: ED_H - 126 },
+            spacing_plus_rect: RECT { left: 196, top: ED_H - 160, right: 226, bottom: ED_H - 126 },
+            dock_minus_rect: RECT { left: 320, top: ED_H - 160, right: 350, bottom: ED_H - 126 },
+            dock_plus_rect: RECT { left: 408, top: ED_H - 160, right: 438, bottom: ED_H - 126 },
+            width_minus_rect: RECT { left: 514, top: ED_H - 160, right: 544, bottom: ED_H - 126 },
+            width_input_rect: RECT { left: 548, top: ED_H - 160, right: 632, bottom: ED_H - 126 },
+            width_plus_rect: RECT { left: 636, top: ED_H - 160, right: 666, bottom: ED_H - 126 },
+            height_minus_rect: RECT { left: 732, top: ED_H - 160, right: 762, bottom: ED_H - 126 },
+            height_input_rect: RECT { left: 766, top: ED_H - 160, right: 850, bottom: ED_H - 126 },
+            height_plus_rect: RECT { left: 854, top: ED_H - 160, right: 884, bottom: ED_H - 126 },
+            split_h_rect: RECT { left: 24, top: ED_H - 110, right: 132, bottom: ED_H - 72 },
+            split_v_rect: RECT { left: 142, top: ED_H - 110, right: 250, bottom: ED_H - 72 },
+            delete_rect: RECT { left: 260, top: ED_H - 110, right: 368, bottom: ED_H - 72 },
+            reset_rect: RECT { left: 378, top: ED_H - 110, right: 486, bottom: ED_H - 72 },
+            drag_hotkey_rect: RECT { left: 498, top: ED_H - 110, right: 738, bottom: ED_H - 72 },
+            add_floating_rect: RECT { left: 750, top: ED_H - 110, right: 904, bottom: ED_H - 72 },
+            max_hover_rect: RECT { left: 916, top: ED_H - 110, right: 1116, bottom: ED_H - 72 },
+            apply_rect: RECT { left: 916, top: ED_H - 58, right: 1116, bottom: ED_H - 20 },
         });
     });
 
@@ -1192,7 +1740,7 @@ fn render_fz_editor() {
             surf.draw_text(txt, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, font_btn, 245, 245, 250, (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
         };
 
-        let ry_dim = ED_H - 148;
+        let ry_dim = ED_H - 160;
         surf.draw_text("Espacio:", 24, ry_dim, 80, 34, font_sub, 205, 210, 220, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
         draw_btn(&mut surf, st.spacing_minus_rect, "-", st.hovered == EdHit::SpacingMinus, None);
         surf.draw_text(&format!("{} px", st.mon_cfg.zone_spacing), 138, ry_dim, 58, 34, font_btn, 245, 245, 250, (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
@@ -1234,6 +1782,14 @@ fn render_fz_editor() {
         draw_btn(&mut surf, st.reset_rect, "Reiniciar", st.hovered == EdHit::ResetBtn, None);
         draw_btn(&mut surf, st.drag_hotkey_rect, &format!("Atajo: {}", drag_mods_label(st.config.fancyzones_drag_mods)), st.hovered == EdHit::DragHotkeyBtn, None);
         draw_btn(&mut surf, st.add_floating_rect, "+ Flotante", st.hovered == EdHit::AddFloating, Some([112, 68, 198]));
+        let mh_on = st.config.fancyzones_max_hover;
+        draw_btn(
+            &mut surf,
+            st.max_hover_rect,
+            if mh_on { "Hover Max: ON" } else { "Hover Max: OFF" },
+            st.hovered == EdHit::MaxHoverToggle,
+            if mh_on { Some([34, 148, 86]) } else { None },
+        );
         let apply_accent = if st.saved_ticks > 0 { [40, 165, 92] } else { [0, 120, 212] };
         let apply_label = if st.saved_ticks > 0 { "✓ Guardado" } else { "Aplicar y guardar" };
         draw_btn(&mut surf, st.apply_rect, apply_label, st.hovered == EdHit::ApplyBtn, Some(apply_accent));
@@ -1315,6 +1871,7 @@ fn hit_test_editor(st: &EditorState, x: i32, y: i32) -> EdHit {
     if in_rc(&st.reset_rect) { return EdHit::ResetBtn; }
     if in_rc(&st.drag_hotkey_rect) { return EdHit::DragHotkeyBtn; }
     if in_rc(&st.add_floating_rect) { return EdHit::AddFloating; }
+    if in_rc(&st.max_hover_rect) { return EdHit::MaxHoverToggle; }
     if in_rc(&st.apply_rect) { return EdHit::ApplyBtn; }
     // Hit-test floating zones on top first (reverse order)
     for (i, rc) in st.zone_preview_rects.iter().enumerate().rev() {
@@ -1636,6 +2193,9 @@ unsafe extern "system" fn fz_editor_wnd_proc(
                             st.selected_zone = Some(st.working_zones.len() - 1);
                             st.mon_cfg.active_preset = LayoutPreset::Custom;
                         }
+                    }
+                    EdHit::MaxHoverToggle => {
+                        st.config.fancyzones_max_hover = !st.config.fancyzones_max_hover;
                     }
                     EdHit::ApplyBtn => {
                         save_current_mon_to_config(st);

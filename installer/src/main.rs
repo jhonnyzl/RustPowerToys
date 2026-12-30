@@ -157,7 +157,7 @@ fn register_uninstall_entry(dir: &PathBuf, exe_path: &PathBuf, uninstall_exe: &P
         .is_ok()
         {
             set_reg_sz(hkey, "DisplayName", "RustPowerToys");
-            set_reg_sz(hkey, "DisplayVersion", "0.1.0");
+            set_reg_sz(hkey, "DisplayVersion", env!("CARGO_PKG_VERSION"));
             set_reg_sz(hkey, "Publisher", "FancyZones");
             set_reg_sz(hkey, "InstallLocation", &dir.display().to_string());
             set_reg_sz(hkey, "DisplayIcon", &format!("{},0", exe_path.display()));

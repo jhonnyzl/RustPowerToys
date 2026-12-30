@@ -177,6 +177,7 @@ pub struct AppConfig {
     pub aot_hotkey_vk: u16,
     pub quick_access_order: Vec<String>,
     pub fancyzones_drag_mods: u32, // bitmask: 1=Alt, 2=Ctrl, 4=Shift, 8=Win, 0=Always
+    pub fancyzones_max_hover: bool,
     pub start_with_windows: bool,
     pub caps_indicator: CapsLockConfig,
 }
@@ -217,6 +218,7 @@ impl Default for AppConfig {
             aot_hotkey_vk: b'T' as u16,
             quick_access_order: default_quick_access_order(),
             fancyzones_drag_mods: 4, // Shift
+            fancyzones_max_hover: true,
             start_with_windows: true,
             caps_indicator: CapsLockConfig::default(),
         }
