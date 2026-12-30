@@ -16,6 +16,36 @@ Funciones de **Microsoft PowerToys** reescritas en **Rust** nativo para Windows 
 | **Admin. de teclado** | `Ctrl + Shift + K` | Remapeo de teclas, soporte para **macros**, compatibilidad con teclas especiales (`F13`–`F24`, etc.) y **probador de teclado** integrado. |
 | **CapsLock Indicator** | `Ctrl + Shift + L` | Indicador OSD para Mayús, Bloq Núm y Bloq Despl con opción de modo persistente, **fade in/out**, tamaño y fuente configurables, selectores RGB y textos editables con cursor. |
 
+## Capturas
+
+### Acceso rápido y Bandeja del sistema
+
+<p align="center">
+  <img src="assets/screenshots/quick_access.png" alt="Acceso rápido" width="460" />
+  &nbsp;&nbsp;
+  <img src="assets/screenshots/tray_menu.png" alt="Menú de bandeja del sistema" width="280" />
+</p>
+
+### FancyZones (Editor por monitor y zonas flotantes)
+
+<p align="center">
+  <img src="assets/screenshots/fancyzones.png" alt="Editor de FancyZones" width="820" />
+</p>
+
+### Always on Top y CapsLock Indicator
+
+<p align="center">
+  <img src="assets/screenshots/always_on_top.png" alt="Always on Top" width="400" />
+  &nbsp;&nbsp;
+  <img src="assets/screenshots/caps_indicator.png" alt="CapsLock Indicator" width="400" />
+</p>
+
+### Administrador de teclado (Remapeos, Macros y Tester)
+
+<p align="center">
+  <img src="assets/screenshots/keyboard_manager.png" alt="Administrador de teclado" width="760" />
+</p>
+
 ## Instalación
 
 1. Ve a la sección de [**Releases**](https://github.com/jhonnyzl/RustPowerToys/releases/latest).
