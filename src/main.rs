@@ -9,6 +9,7 @@ mod keyboard_manager;
 mod quick_access;
 mod screen_ruler;
 mod tray_menu;
+mod updater;
 mod win_utils;
 
 use std::cell::RefCell;
@@ -59,6 +60,7 @@ const CMD_SCREEN_RULER: usize = 1004;
 const CMD_ALWAYS_ON_TOP: usize = 1005;
 const CMD_KEYBOARD_MANAGER: usize = 1006;
 const CMD_CAPS_INDICATOR: usize = 1009;
+const CMD_CHECK_UPDATES: usize = 1010;
 const CMD_AUTOSTART: usize = 1007;
 const CMD_EXIT: usize = 1008;
 
@@ -112,6 +114,7 @@ fn show_tray_menu(hwnd: HWND) {
         CMD_ALWAYS_ON_TOP,
         CMD_KEYBOARD_MANAGER,
         CMD_CAPS_INDICATOR,
+        CMD_CHECK_UPDATES,
         CMD_AUTOSTART,
         CMD_EXIT,
     );
@@ -234,6 +237,7 @@ unsafe extern "system" fn main_wnd_proc(
                 CMD_CAPS_INDICATOR => APP_CONFIG.with(|cfg| {
                     caps_indicator::open_caps_settings(hwnd, &cfg.borrow());
                 }),
+                CMD_CHECK_UPDATES => updater::check_for_updates_async(hwnd, false),
                 CMD_AUTOSTART => APP_CONFIG.with(|cfg| {
                     let mut c = cfg.borrow_mut();
                     c.start_with_windows = !c.start_with_windows;
@@ -279,8 +283,12 @@ unsafe extern "system" fn main_wnd_proc(
             });
             LRESULT(0)
         }
-        WM_APP_EXIT => {
+        WM_APP_EXIT | updater::WM_UPDATE_EXIT_APP => {
             let _ = DestroyWindow(hwnd);
+            LRESULT(0)
+        }
+        updater::WM_UPDATE_CHECK_DONE => {
+            updater::handle_update_check_done(hwnd, wparam.0 != 0);
             LRESULT(0)
         }
         color_picker::WM_COLOR_PICKED => {
@@ -311,6 +319,7 @@ unsafe extern "system" fn main_wnd_proc(
         WM_DESTROY => {
             unregister_hotkeys(hwnd);
             remove_tray_icon(hwnd);
+            updater::shutdown_update_dialog();
             caps_indicator::shutdown_caps_indicator();
             always_on_top::shutdown_always_on_top();
             keyboard_manager::shutdown_keyboard_manager();
@@ -368,6 +377,7 @@ fn main() {
     keyboard_manager::init_keyboard_manager(&initial_cfg);
     always_on_top::init_always_on_top(&initial_cfg);
     caps_indicator::init_caps_indicator(hwnd, &initial_cfg);
+    updater::check_for_updates_async(hwnd, true);
 
     toggle_quick_access(hwnd);
 

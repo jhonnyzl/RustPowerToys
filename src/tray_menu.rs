@@ -17,7 +17,7 @@ use crate::win_utils::{
 };
 
 const TM_W: i32 = 310;
-const TM_H: i32 = 434;
+const TM_H: i32 = 470;
 const WM_TM_CLOSE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 99;
 
 struct TrayMenuState {
@@ -45,6 +45,7 @@ pub fn show_fluent_tray_menu(
     cmd_aot: usize,
     cmd_km: usize,
     cmd_caps: usize,
+    cmd_update: usize,
     cmd_autostart: usize,
     cmd_exit: usize,
 ) {
@@ -93,8 +94,9 @@ pub fn show_fluent_tray_menu(
         (RECT { left: 8, top: 204, right: TM_W - 8, bottom: 238 }, cmd_aot),
         (RECT { left: 8, top: 240, right: TM_W - 8, bottom: 274 }, cmd_km),
         (RECT { left: 8, top: 276, right: TM_W - 8, bottom: 310 }, cmd_caps),
-        (RECT { left: 8, top: 322, right: TM_W - 8, bottom: 358 }, cmd_autostart),
-        (RECT { left: 8, top: 362, right: TM_W - 8, bottom: 398 }, cmd_exit),
+        (RECT { left: 8, top: 322, right: TM_W - 8, bottom: 358 }, cmd_update),
+        (RECT { left: 8, top: 362, right: TM_W - 8, bottom: 398 }, cmd_autostart),
+        (RECT { left: 8, top: 400, right: TM_W - 8, bottom: 436 }, cmd_exit),
     ];
 
     TRAY_MENU.with(|c| {
@@ -153,7 +155,12 @@ fn render_tray_menu() {
         surf.fill_rect(14, 90, TM_W - 28, 1, 90, 95, 95, 105);
         surf.fill_rect(14, 316, TM_W - 28, 1, 90, 95, 95, 105);
 
-        let items = [
+        let avail_ver = crate::updater::available_version();
+        let update_label = avail_ver
+            .as_ref()
+            .map(|v| format!("¡Actualizar a {}!", v))
+            .unwrap_or_else(|| "Buscar actualizaciones".to_string());
+        let items: Vec<(&str, &str, Option<[u8; 3]>)> = vec![
             ("Acceso rápido", "Ctrl+Shift+Q", Some([0u8, 145, 255])),
             ("Selector de colores", "Ctrl+Shift+C", Some([34, 150, 243])),
             ("FancyZones Editor", "Ctrl+Shift+Z", Some([56, 178, 248])),
@@ -161,6 +168,7 @@ fn render_tray_menu() {
             ("Always on Top", "Ctrl+Shift+T", Some([0, 168, 232])),
             ("Admin. de teclado", "Ctrl+Shift+K", Some([124, 96, 230])),
             ("CapsLock Indicator", "Ctrl+Shift+L", Some([40, 180, 99])),
+            (&update_label, "", Some(if avail_ver.is_some() { [40, 196, 110] } else { [110, 155, 210] })),
             ("Iniciar con Windows", "", None),
             ("Salir", "", None),
         ];
@@ -168,11 +176,18 @@ fn render_tray_menu() {
         for (i, (rc, _)) in st.row_rects.iter().enumerate() {
             let (label, hk, dot_col) = items[i];
             let hov = st.hovered_idx == Some(i);
-            let is_exit = i == 8;
-            let is_auto = i == 7;
+            let is_exit = i == 9;
+            let is_auto = i == 8;
+            let is_upd_avail = i == 7 && avail_ver.is_some();
 
             if hov {
-                let (r, g, b) = if is_exit { (185, 42, 42) } else { (56, 58, 68) };
+                let (r, g, b) = if is_exit {
+                    (185, 42, 42)
+                } else if is_upd_avail {
+                    (36, 130, 74)
+                } else {
+                    (56, 58, 68)
+                };
                 surf.fill_rounded_rect(rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, 7, 255, r, g, b);
             }
 
@@ -203,12 +218,30 @@ fn render_tray_menu() {
                 label,
                 rc.left + 30,
                 rc.top,
-                165,
+                200,
                 rc.bottom - rc.top,
                 font_item,
-                if is_exit && !hov { 245 } else { 245 },
-                if is_exit && !hov { 120 } else { 245 },
-                if is_exit && !hov { 120 } else { 250 },
+                if is_exit && !hov {
+                    245
+                } else if is_upd_avail && !hov {
+                    120
+                } else {
+                    245
+                },
+                if is_exit && !hov {
+                    120
+                } else if is_upd_avail && !hov {
+                    235
+                } else {
+                    245
+                },
+                if is_exit && !hov {
+                    120
+                } else if is_upd_avail && !hov {
+                    160
+                } else {
+                    250
+                },
                 (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
             );
 
