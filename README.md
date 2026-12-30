@@ -1,0 +1,55 @@
+# RustPowerToys
+
+Funciones de **Microsoft PowerToys** reescritas en **Rust** nativo para Windows (Win32 + GDI/SDF antialiased), ligeras y rápidas.
+
+> **v0.1.0** — Ejecutable principal de **~700 KB** e instalador autónomo de **~1 MB** (conserva tus configuraciones al actualizar).
+
+## Herramientas incluidas
+
+| Herramienta | Atajo | Descripción |
+| :--- | :--- | :--- |
+| **Acceso rápido** | `Ctrl + Shift + Q` | Panel flotante en la esquina inferior derecha del monitor principal con tarjetas reordenables mediante arrastrar y soltar, cierre al hacer clic fuera y animación *fade in/out*. |
+| **FancyZones** | `Ctrl + Shift + Z` | Editor de zonas por monitor con presets (`Ninguna`, `3 Columnas`, `2 Filas`, `2 × 2`, `Prioritario`, `1 + 2`, `Personalizado`), **zonas flotantes** (`+ Flotante`) superpuestas y movibles con el mouse, redimensionado con asas laterales y esquinas, edición en píxeles, margen para dock/barra inferior y atajo configurable para arrastrar (predeterminado `Shift + Arrastrar`). |
+| **Selector de colores** | `Ctrl + Shift + C` | Muestreador rápido sin ocultar la barra de tareas ni el dock, historial de colores y editor con conversiones (`HEX`, `RGB`, `HSL`) y paleta de tonos. |
+| **Regla de pantalla** | `Ctrl + Shift + M` | Regla fluida multimonitor con detección de bordes por gradiente local y modos de medición. |
+| **Always on Top** | `Ctrl + Shift + T` | Fija ventanas en primer plano con borde personalizable (color, grosor, opacidad), atajo editable con captura en tiempo real y control de opacidad. |
+| **Admin. de teclado** | `Ctrl + Shift + K` | Remapeo de teclas, soporte para **macros**, compatibilidad con teclas especiales (`F13`–`F24`, etc.) y **probador de teclado** integrado. |
+| **CapsLock Indicator** | `Ctrl + Shift + L` | Indicador OSD para Mayús, Bloq Núm y Bloq Despl con opción de modo persistente, **fade in/out**, tamaño y fuente configurables, selectores RGB y textos editables con cursor. |
+
+## Instalación
+
+1. Ve a la sección de [**Releases**](https://github.com/jhonnyzl/RustPowerToys/releases/latest).
+2. Descarga **`rust-powertoys-setup.exe`** (instalador recomendado) o **`rust-powertoys.exe`** (portable).
+3. El instalador:
+   - Instala en `%LOCALAPPDATA%\RustPowerToys`.
+   - Configura inicio automático con Windows (activado por defecto, opcional).
+   - Registra accesos directos y entrada en **Aplicaciones y características** de Windows (con desinstalador integrado).
+   - Reemplaza versiones anteriores **sin borrar** `%APPDATA%\RustPowerToys\config.json`.
+
+## Bandeja del sistema
+
+- **Clic izquierdo**: abre/cierra el panel de Acceso rápido.
+- **Clic derecho**: menú contextual Fluent con versión, accesos directos y opción **Iniciar con Windows** (mantiene el menú abierto al alternar).
+
+## Compilar desde código fuente
+
+Requisitos: Rust (`cargo`) en Windows.
+
+```powershell
+# Ejecutar pruebas
+cargo test
+
+# Compilar aplicación principal (release)
+cargo build --release
+
+# Compilar instalador autónomo (embebe target/release/rust-powertoys.exe)
+cargo build --release --manifest-path installer/Cargo.toml
+```
+
+Los ejecutables generados quedan en:
+- `target\release\rust-powertoys.exe`
+- `installer\target\release\rust-powertoys-setup.exe`
+
+## Licencia
+
+MIT
