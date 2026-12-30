@@ -1,0 +1,7 @@
+/target/
+/installer/target/
+/BloodyPowertoys/
+/prueba en bood/
+*.pdb
+*.obj
+*.exe
