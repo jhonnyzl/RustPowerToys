@@ -6,9 +6,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, VK
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindowRect, IsWindowVisible, KillTimer,
     LoadCursorW, PostMessageW, SendMessageW, SetCursor, SetForegroundWindow, SetTimer, ShowWindow,
-    HMENU, HTCAPTION, IDC_ARROW, IDC_HAND, IDC_SIZEALL, SW_HIDE, SW_SHOW, WM_APP, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCLBUTTONDOWN, WM_SETCURSOR, WM_TIMER,
-    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    HMENU, HTCAPTION, IDC_ARROW, IDC_HAND, IDC_SIZEALL, SW_HIDE, SW_SHOW, WA_INACTIVE,
+    WM_ACTIVATE, WM_APP, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    WM_NCLBUTTONDOWN, WM_SETCURSOR, WM_TIMER, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP,
 };
 
 use crate::config::{default_quick_access_order, AppConfig};
@@ -52,6 +53,8 @@ struct QuickAccessState {
     tile_pos: [(f32, f32); 6],
     exit_rect: RECT,
     hide_rect: RECT,
+    fade_alpha: u8,
+    fade_dir: i8, // 1 = fade in, -1 = fade out, 0 = steady
 }
 
 thread_local! {
@@ -85,16 +88,45 @@ fn tool_meta(id: &str) -> (&'static str, &'static str, [u8; 3], u32) {
     }
 }
 
-pub fn toggle_quick_access(main_hwnd: HWND) {
-    let existing = QA_STATE.with(|cell| cell.borrow().as_ref().map(|s| s.hwnd));
-    if let Some(hwnd) = existing {
+fn start_qa_fade_out(hwnd: HWND) {
+    let should_start = QA_STATE.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        let Some(st) = borrow.as_mut() else { return false };
+        if st.fade_dir == -1 {
+            return false;
+        }
+        st.fade_dir = -1;
+        st.is_dragging = false;
+        st.drag_idx = None;
+        true
+    });
+    if should_start {
         unsafe {
-            if IsWindowVisible(hwnd).as_bool() {
-                let _ = ShowWindow(hwnd, SW_HIDE);
+            let _ = ReleaseCapture();
+            let _ = SetTimer(hwnd, TIMER_QA_ANIM, 16, None);
+        }
+    }
+}
+
+pub fn toggle_quick_access(main_hwnd: HWND) {
+    let existing = QA_STATE.with(|cell| cell.borrow().as_ref().map(|s| (s.hwnd, s.fade_dir)));
+    if let Some((hwnd, fade_dir)) = existing {
+        unsafe {
+            if IsWindowVisible(hwnd).as_bool() && fade_dir != -1 {
+                start_qa_fade_out(hwnd);
             } else {
+                QA_STATE.with(|cell| {
+                    if let Some(st) = cell.borrow_mut().as_mut() {
+                        st.hovered = QaHit::None;
+                        st.pressed = QaHit::None;
+                        st.fade_alpha = 0;
+                        st.fade_dir = 1;
+                    }
+                });
                 render_quick_access();
                 let _ = ShowWindow(hwnd, SW_SHOW);
                 let _ = SetForegroundWindow(hwnd);
+                let _ = SetTimer(hwnd, TIMER_QA_ANIM, 16, None);
             }
         }
         return;
@@ -161,6 +193,8 @@ pub fn toggle_quick_access(main_hwnd: HWND) {
             tile_pos,
             hide_rect: RECT { left: QA_W - 156, top: QA_H - 50, right: QA_W - 88, bottom: QA_H - 16 },
             exit_rect: RECT { left: QA_W - 80, top: QA_H - 50, right: QA_W - 18, bottom: QA_H - 16 },
+            fade_alpha: 0,
+            fade_dir: 1,
         });
     });
 
@@ -168,6 +202,7 @@ pub fn toggle_quick_access(main_hwnd: HWND) {
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
+        let _ = SetTimer(hwnd, TIMER_QA_ANIM, 16, None);
     }
 }
 
@@ -439,7 +474,7 @@ fn render_quick_access() {
             let _ = DeleteObject(font_sub);
         }
 
-        surf.present(st.hwnd, st.win_x, st.win_y);
+        surf.present_alpha(st.hwnd, st.win_x, st.win_y, st.fade_alpha);
     });
 }
 
@@ -466,6 +501,12 @@ unsafe extern "system" fn qa_wnd_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match msg {
+        WM_ACTIVATE => {
+            if (wparam.0 & 0xFFFF) as u32 == WA_INACTIVE {
+                start_qa_fade_out(hwnd);
+            }
+            LRESULT(0)
+        }
         WM_SETCURSOR => {
             let (is_drag, is_tile) = QA_STATE.with(|cell| {
                 let b = cell.borrow();
@@ -632,8 +673,15 @@ unsafe extern "system" fn qa_wnd_proc(
             });
 
             if hide_only {
-                let _ = ShowWindow(hwnd, SW_HIDE);
+                start_qa_fade_out(hwnd);
             } else if let Some((main_hwnd, msg_id)) = action {
+                QA_STATE.with(|cell| {
+                    if let Some(st) = cell.borrow_mut().as_mut() {
+                        st.fade_dir = 0;
+                        st.fade_alpha = 255;
+                    }
+                });
+                let _ = KillTimer(hwnd, TIMER_QA_ANIM);
                 let _ = ShowWindow(hwnd, SW_HIDE);
                 let _ = PostMessageW(main_hwnd, msg_id, WPARAM(0), LPARAM(0));
             } else {
@@ -643,10 +691,10 @@ unsafe extern "system" fn qa_wnd_proc(
         }
         WM_TIMER => {
             if wparam.0 == TIMER_QA_ANIM {
-                let mut still_moving = false;
-                QA_STATE.with(|cell| {
+                let (still_active, hide_now) = QA_STATE.with(|cell| {
                     let mut borrow = cell.borrow_mut();
-                    let Some(st) = borrow.as_mut() else { return };
+                    let Some(st) = borrow.as_mut() else { return (false, false) };
+                    let mut moving = false;
                     for i in 0..st.order.len().min(6) {
                         if st.is_dragging && st.drag_idx == Some(i) {
                             continue;
@@ -658,23 +706,50 @@ unsafe extern "system" fn qa_wnd_proc(
                         if dx.abs() > 0.6 || dy.abs() > 0.6 {
                             st.tile_pos[i].0 += dx * 0.28;
                             st.tile_pos[i].1 += dy * 0.28;
-                            still_moving = true;
+                            moving = true;
                         } else {
                             st.tile_pos[i] = (tx, ty);
                         }
                     }
-                    if !still_moving && !st.is_dragging {
+
+                    let mut hide = false;
+                    if st.fade_dir == 1 {
+                        let next = st.fade_alpha.saturating_add(34);
+                        st.fade_alpha = next;
+                        if next >= 255 {
+                            st.fade_dir = 0;
+                        } else {
+                            moving = true;
+                        }
+                    } else if st.fade_dir == -1 {
+                        let next = st.fade_alpha.saturating_sub(38);
+                        st.fade_alpha = next;
+                        if next == 0 {
+                            st.fade_dir = 0;
+                            hide = true;
+                        } else {
+                            moving = true;
+                        }
+                    }
+
+                    if (!moving && !st.is_dragging) || hide {
                         let _ = KillTimer(hwnd, TIMER_QA_ANIM);
                     }
+                    (moving || st.is_dragging, hide)
                 });
-                render_quick_access();
+                if hide_now {
+                    let _ = ShowWindow(hwnd, SW_HIDE);
+                } else {
+                    render_quick_access();
+                    let _ = still_active;
+                }
                 return LRESULT(0);
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_KEYDOWN => {
             if wparam.0 as u16 == VK_ESCAPE.0 {
-                let _ = ShowWindow(hwnd, SW_HIDE);
+                start_qa_fade_out(hwnd);
             }
             LRESULT(0)
         }
