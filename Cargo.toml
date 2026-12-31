@@ -1,6 +1,6 @@
 [package]
 name = "rust-powertoys"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 description = "Clone of PowerToys FancyZones, Screen Ruler, and Color Picker in Rust for Windows"
 
