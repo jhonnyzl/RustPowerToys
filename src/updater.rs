@@ -108,7 +108,9 @@ fn parse_release_json(body: &str) -> Result<ReleaseInfo, String> {
         .and_then(|arr| {
             arr.iter().find_map(|item| {
                 let name = item.get("name").and_then(|n| n.as_str())?;
-                if name.eq_ignore_ascii_case("rust-powertoys-setup.exe") {
+                if name.eq_ignore_ascii_case("RustPowerToys-setup.exe")
+                    || name.eq_ignore_ascii_case("rust-powertoys-setup.exe")
+                {
                     item.get("browser_download_url")
                         .and_then(|u| u.as_str())
                         .map(|s| s.to_string())
@@ -209,7 +211,7 @@ fn download_and_run_installer(main_hwnd: HWND, info: &ReleaseInfo) -> Result<(),
         open_url(&info.html_url);
         return Ok(());
     };
-    let dest = std::env::temp_dir().join("rust-powertoys-setup.exe");
+    let dest = std::env::temp_dir().join("RustPowerToys-setup.exe");
     let dest_str = dest.to_string_lossy().to_string();
     let status = Command::new("curl.exe")
         .args(["-fsSL", "--max-time", "60", "-o", &dest_str, url])

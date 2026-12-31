@@ -2,11 +2,13 @@ use std::cell::RefCell;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{DeleteObject, DT_CENTER, DT_LEFT, DT_SINGLELINE, DT_VCENTER};
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, VK_ESCAPE};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, ReleaseCapture, SetCapture, VK_ESCAPE, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindowRect, IsWindowVisible, KillTimer,
-    LoadCursorW, PostMessageW, SendMessageW, SetCursor, SetForegroundWindow, SetTimer, ShowWindow,
-    HMENU, HTCAPTION, IDC_ARROW, IDC_HAND, IDC_SIZEALL, SW_HIDE, SW_SHOW, WA_INACTIVE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetWindowRect, IsWindowVisible,
+    KillTimer, LoadCursorW, PostMessageW, SendMessageW, SetCursor, SetForegroundWindow, SetTimer,
+    ShowWindow, HMENU, HTCAPTION, IDC_ARROW, IDC_HAND, IDC_SIZEALL, SW_HIDE, SW_SHOW, WA_INACTIVE,
     WM_ACTIVATE, WM_APP, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
     WM_NCLBUTTONDOWN, WM_SETCURSOR, WM_TIMER, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_POPUP,
@@ -28,6 +30,16 @@ pub const WM_LAUNCH_CAPS_INDICATOR: u32 = WM_APP + 7;
 const QA_W: i32 = 492;
 const QA_H: i32 = 426;
 const TIMER_QA_ANIM: usize = 401;
+const TIMER_QA_OUTSIDE: usize = 402;
+
+fn any_mouse_btn_down() -> bool {
+    unsafe {
+        (GetAsyncKeyState(VK_LBUTTON.0 as i32)
+            | GetAsyncKeyState(VK_RBUTTON.0 as i32)
+            | GetAsyncKeyState(VK_MBUTTON.0 as i32))
+            < 0
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum QaHit {
@@ -59,6 +71,7 @@ struct QuickAccessState {
     hide_rect: RECT,
     fade_alpha: u8,
     fade_dir: i8, // 1 = fade in, -1 = fade out, 0 = steady
+    outside_btn_was_down: bool,
 }
 
 thread_local! {
@@ -107,6 +120,7 @@ fn start_qa_fade_out(hwnd: HWND) {
     if should_start {
         unsafe {
             let _ = ReleaseCapture();
+            let _ = KillTimer(hwnd, TIMER_QA_OUTSIDE);
             let _ = SetTimer(hwnd, TIMER_QA_ANIM, 16, None);
         }
     }
@@ -125,12 +139,14 @@ pub fn toggle_quick_access(main_hwnd: HWND) {
                         st.pressed = QaHit::None;
                         st.fade_alpha = 0;
                         st.fade_dir = 1;
+                        st.outside_btn_was_down = any_mouse_btn_down();
                     }
                 });
                 render_quick_access();
                 let _ = ShowWindow(hwnd, SW_SHOW);
                 let _ = SetForegroundWindow(hwnd);
                 let _ = SetTimer(hwnd, TIMER_QA_ANIM, 16, None);
+                let _ = SetTimer(hwnd, TIMER_QA_OUTSIDE, 30, None);
             }
         }
         return;
@@ -201,6 +217,7 @@ pub fn toggle_quick_access(main_hwnd: HWND) {
             exit_rect: RECT { left: QA_W - 80, top: QA_H - 50, right: QA_W - 18, bottom: QA_H - 16 },
             fade_alpha: 0,
             fade_dir: 1,
+            outside_btn_was_down: any_mouse_btn_down(),
         });
     });
 
@@ -209,6 +226,7 @@ pub fn toggle_quick_access(main_hwnd: HWND) {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
         let _ = SetTimer(hwnd, TIMER_QA_ANIM, 16, None);
+        let _ = SetTimer(hwnd, TIMER_QA_OUTSIDE, 30, None);
     }
 }
 
@@ -731,6 +749,33 @@ unsafe extern "system" fn qa_wnd_proc(
             LRESULT(0)
         }
         WM_TIMER => {
+            if wparam.0 == TIMER_QA_OUTSIDE {
+                if !IsWindowVisible(hwnd).as_bool() {
+                    let _ = KillTimer(hwnd, TIMER_QA_OUTSIDE);
+                    return LRESULT(0);
+                }
+                let down = any_mouse_btn_down();
+                let should_close = QA_STATE.with(|cell| {
+                    let mut borrow = cell.borrow_mut();
+                    let Some(st) = borrow.as_mut() else { return false };
+                    let fresh_press = down && !st.outside_btn_was_down;
+                    st.outside_btn_was_down = down;
+                    if !fresh_press || st.is_dragging || st.fade_dir == -1 {
+                        return false;
+                    }
+                    let mut pt = POINT::default();
+                    let mut rc = RECT::default();
+                    if GetCursorPos(&mut pt).is_ok() && GetWindowRect(hwnd, &mut rc).is_ok() {
+                        pt.x < rc.left || pt.x > rc.right || pt.y < rc.top || pt.y > rc.bottom
+                    } else {
+                        false
+                    }
+                });
+                if should_close {
+                    start_qa_fade_out(hwnd);
+                }
+                return LRESULT(0);
+            }
             if wparam.0 == TIMER_QA_ANIM {
                 let (still_active, hide_now) = QA_STATE.with(|cell| {
                     let mut borrow = cell.borrow_mut();

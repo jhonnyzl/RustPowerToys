@@ -4,12 +4,14 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     DeleteObject, DT_CENTER, DT_LEFT, DT_RIGHT, DT_SINGLELINE, DT_VCENTER,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, PostMessageW,
-    SetForegroundWindow, ShowWindow, HMENU, IDC_ARROW, SW_SHOW, WA_INACTIVE, WM_ACTIVATE,
-    WM_COMMAND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WS_EX_LAYERED,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetWindowRect, KillTimer,
+    PostMessageW, SetForegroundWindow, SetTimer, ShowWindow, HMENU, IDC_ARROW, SW_SHOW,
+    WA_INACTIVE, WM_ACTIVATE, WM_COMMAND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    WM_TIMER, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use crate::win_utils::{
@@ -19,6 +21,16 @@ use crate::win_utils::{
 const TM_W: i32 = 310;
 const TM_H: i32 = 508;
 const WM_TM_CLOSE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 99;
+const TIMER_TM_OUTSIDE: usize = 1;
+
+fn any_mouse_btn_down() -> bool {
+    unsafe {
+        (GetAsyncKeyState(VK_LBUTTON.0 as i32)
+            | GetAsyncKeyState(VK_RBUTTON.0 as i32)
+            | GetAsyncKeyState(VK_MBUTTON.0 as i32))
+            < 0
+    }
+}
 
 struct TrayMenuState {
     hwnd: HWND,
@@ -31,6 +43,7 @@ struct TrayMenuState {
     cmd_win_accent: usize,
     hovered_idx: Option<usize>,
     row_rects: Vec<(RECT, usize)>, // (rect, cmd_id)
+    outside_btn_was_down: bool,
 }
 
 thread_local! {
@@ -116,6 +129,7 @@ pub fn show_fluent_tray_menu(
             cmd_win_accent,
             hovered_idx: None,
             row_rects,
+            outside_btn_was_down: any_mouse_btn_down(),
         });
     });
 
@@ -123,6 +137,7 @@ pub fn show_fluent_tray_menu(
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
+        let _ = SetTimer(hwnd, TIMER_TM_OUTSIDE, 30, None);
     }
 }
 
@@ -130,6 +145,7 @@ fn close_tray_menu() {
     let old = TRAY_MENU.with(|c| c.try_borrow_mut().ok().and_then(|mut b| b.take()));
     if let Some(st) = old {
         unsafe {
+            let _ = KillTimer(st.hwnd, TIMER_TM_OUTSIDE);
             let _ = DestroyWindow(st.hwnd);
         }
     }
@@ -374,6 +390,32 @@ unsafe extern "system" fn tm_wnd_proc(
                 close_tray_menu();
             }
             LRESULT(0)
+        }
+        WM_TIMER => {
+            if wparam.0 == TIMER_TM_OUTSIDE {
+                let down = any_mouse_btn_down();
+                let should_close = TRAY_MENU.with(|c| {
+                    let mut b = c.borrow_mut();
+                    let Some(st) = b.as_mut() else { return false };
+                    let fresh_press = down && !st.outside_btn_was_down;
+                    st.outside_btn_was_down = down;
+                    if !fresh_press {
+                        return false;
+                    }
+                    let mut pt = POINT::default();
+                    let mut rc = RECT::default();
+                    if GetCursorPos(&mut pt).is_ok() && GetWindowRect(hwnd, &mut rc).is_ok() {
+                        pt.x < rc.left || pt.x > rc.right || pt.y < rc.top || pt.y > rc.bottom
+                    } else {
+                        false
+                    }
+                });
+                if should_close {
+                    let _ = PostMessageW(hwnd, WM_TM_CLOSE, WPARAM(0), LPARAM(0));
+                }
+                return LRESULT(0);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_KEYDOWN => {
             if wparam.0 as u16 == VK_ESCAPE.0 {

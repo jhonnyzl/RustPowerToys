@@ -33,7 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOPMOST, WS_POPUP,
 };
 
-const APP_EXE_BYTES: &[u8] = include_bytes!("../../target/release/rust-powertoys.exe");
+const APP_EXE_BYTES: &[u8] = include_bytes!("../../target/release/RustPowerToys.exe");
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const WIN_W: i32 = 500;
@@ -185,13 +185,14 @@ fn remove_shortcuts() {
 
 fn perform_uninstall() {
     let _ = Command::new("taskkill")
-        .args(["/IM", "rust-powertoys.exe", "/F"])
+        .args(["/IM", "RustPowerToys.exe", "/IM", "rust-powertoys.exe", "/F"])
         .creation_flags(CREATE_NO_WINDOW)
         .output();
     std::thread::sleep(std::time::Duration::from_millis(250));
 
     let dir = install_dir();
-    let exe_path = dir.join("rust-powertoys.exe");
+    let exe_path = dir.join("RustPowerToys.exe");
+    let legacy_exe_path = dir.join("rust-powertoys.exe");
     let uninstall_exe = dir.join("uninstall.exe");
     set_autostart_reg(false, &exe_path);
 
@@ -202,6 +203,7 @@ fn perform_uninstall() {
 
     remove_shortcuts();
     let _ = fs::remove_file(&exe_path);
+    let _ = fs::remove_file(&legacy_exe_path);
 
     // Self-delete uninstall.exe and empty folder after process exits (preserves %APPDATA%\RustPowerToys\config.json)
     let del_cmd = format!(
@@ -218,14 +220,16 @@ fn perform_uninstall() {
 fn perform_install(autostart: bool) -> Result<PathBuf, String> {
     // Stop any running instance so exe can be replaced cleanly
     let _ = Command::new("taskkill")
-        .args(["/IM", "rust-powertoys.exe", "/F"])
+        .args(["/IM", "RustPowerToys.exe", "/IM", "rust-powertoys.exe", "/F"])
         .creation_flags(CREATE_NO_WINDOW)
         .output();
     std::thread::sleep(std::time::Duration::from_millis(250));
 
     let dir = install_dir();
     fs::create_dir_all(&dir).map_err(|e| format!("Error creando carpeta: {}", e))?;
-    let exe_path = dir.join("rust-powertoys.exe");
+    let exe_path = dir.join("RustPowerToys.exe");
+    let legacy_exe_path = dir.join("rust-powertoys.exe");
+    let _ = fs::remove_file(&legacy_exe_path);
     fs::write(&exe_path, APP_EXE_BYTES).map_err(|e| format!("Error escribiendo ejecutable: {}", e))?;
 
     let uninstall_exe = dir.join("uninstall.exe");
@@ -305,7 +309,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 // Info text
                 SelectObject(hdc, f_sub);
                 SetTextColor(hdc, rgb(210, 214, 224));
-                let path_txt = format!("Carpeta: {}\\{}", install_dir().display(), "rust-powertoys.exe");
+                let path_txt = format!("Carpeta: {}\\{}", install_dir().display(), "RustPowerToys.exe");
                 let mut pw = to_wide(&path_txt);
                 let _ = pw.pop();
                 let mut prc = RECT { left: 24, top: 76, right: WIN_W - 24, bottom: 104 };

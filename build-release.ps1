@@ -21,11 +21,15 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $outDir = Join-Path $root "target\release\RustPowerToys"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
-$appOut = Join-Path $outDir "rust-powertoys_v$version.exe"
-$setupOut = Join-Path $outDir "rust-powertoys-setup_v$version.exe"
+Move-Item "$root\target\release\RustPowerToys.exe" "$outDir\RustPowerToys.exe" -Force
+Move-Item "$root\installer\target\release\RustPowerToys-setup.exe" "$outDir\RustPowerToys-setup.exe" -Force
 
-Copy-Item "$root\target\release\rust-powertoys.exe" $appOut -Force
-Copy-Item "$root\installer\target\release\rust-powertoys-setup.exe" $setupOut -Force
+# Limpiar ejecutables antiguos / sobrantes
+Remove-Item "$root\target\release\rust-powertoys.exe",
+            "$root\target\release\rust-powertoys-setup.exe",
+            "$root\installer\target\release\rust-powertoys-setup.exe",
+            "$outDir\rust-powertoys.exe",
+            "$outDir\rust-powertoys-setup.exe" -Force -ErrorAction SilentlyContinue
 
 Write-Host "==> Listo! Archivos en: $outDir" -ForegroundColor Green
 Get-ChildItem $outDir | Select-Object Name, Length, LastWriteTime

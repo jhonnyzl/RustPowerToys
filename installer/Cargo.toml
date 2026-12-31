@@ -3,6 +3,10 @@ name = "rust-powertoys-setup"
 version = "0.7.0"
 edition = "2021"
 
+[[bin]]
+name = "RustPowerToys-setup"
+path = "src/main.rs"
+
 [dependencies.windows]
 version = "0.58"
 features = [
