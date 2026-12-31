@@ -222,6 +222,9 @@ pub struct AppConfig {
     pub zone_spacing: i32,
     pub custom_zones: Vec<ZoneNorm>,
     pub monitor_configs: HashMap<String, MonitorZoneConfig>,
+    /// Zona asignada por aplicación (clave: ruta del ejecutable en minúsculas) para restaurarla al iniciar
+    #[serde(default)]
+    pub zone_assignments: HashMap<String, ZoneNorm>,
     pub color_history: Vec<[u8; 3]>,
     pub keyboard_manager_enabled: bool,
     pub key_remaps: Vec<KeyRemap>,
@@ -263,6 +266,7 @@ impl Default for AppConfig {
             zone_spacing: 12,
             custom_zones: preset_zones(&LayoutPreset::PriorityGrid),
             monitor_configs: HashMap::new(),
+            zone_assignments: HashMap::new(),
             color_history: vec![
                 [0, 120, 212],
                 [40, 167, 69],

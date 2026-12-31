@@ -30,7 +30,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, LoadIconW,
     PostQuitMessage, TranslateMessage, HMENU, IDI_APPLICATION, MSG, WM_APP, WM_COMMAND, WM_DESTROY,
-    WM_HOTKEY, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER, WS_OVERLAPPEDWINDOW,
+    WM_DISPLAYCHANGE, WM_HOTKEY, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER, WS_OVERLAPPEDWINDOW,
 };
 
 use config::AppConfig;
@@ -332,6 +332,10 @@ unsafe extern "system" fn main_wnd_proc(
                 *cfg.borrow_mut() = loaded;
             });
             LRESULT(0)
+        }
+        WM_DISPLAYCHANGE => {
+            fancyzones::restore_window_zones();
+            DefWindowProcW(hwnd, msg, wparam, lparam)
         }
         WM_DESTROY => {
             unregister_hotkeys(hwnd);
