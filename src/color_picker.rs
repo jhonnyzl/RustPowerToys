@@ -426,22 +426,23 @@ fn render_editor() {
         let Some(st) = borrow.as_mut() else { return };
         let Some(mut surf) = AlphaSurface::new(ED_W, ED_H) else { return };
 
+        let t = crate::theme::current();
         surf.clear(0);
-        // Main Fluent dark rounded container
-        surf.fill_rounded_rect(0, 0, ED_W, ED_H, 12, 246, 30, 30, 34);
+        // Main Fluent rounded container
+        surf.fill_rounded_rect(0, 0, ED_W, ED_H, 12, 246, t.bg[0], t.bg[1], t.bg[2]);
         // Subtle header panel
-        surf.fill_rounded_rect(1, 1, ED_W - 2, 92, 11, 255, 24, 24, 27);
-        surf.fill_rect(1, 80, ED_W - 2, 14, 255, 24, 24, 27);
+        surf.fill_rounded_rect(1, 1, ED_W - 2, 92, 11, 255, t.header_bg[0], t.header_bg[1], t.header_bg[2]);
+        surf.fill_rect(1, 80, ED_W - 2, 14, 255, t.header_bg[0], t.header_bg[1], t.header_bg[2]);
         // Outer Fluent border
-        surf.draw_rounded_rect_outline(0, 0, ED_W, ED_H, 12, 165, 95, 95, 105);
+        surf.draw_rounded_rect_outline(0, 0, ED_W, ED_H, 12, 165, t.border[0], t.border[1], t.border[2]);
 
         let font_title = create_ui_font(14, false, true);
         let font_btn = create_ui_font(14, false, true);
         let font_val = create_ui_font(15, false, false);
         let font_small = create_ui_font(13, false, false);
 
-        // Title & icon accent
-        surf.fill_rounded_rect(20, 14, 14, 14, 4, 255, 0, 132, 230);
+        // Title & icono propio de la app (color fijo, no sigue el acento)
+        surf.fill_rounded_rect(20, 14, 14, 14, 4, 255, 34, 150, 243);
         surf.draw_text(
             "Selector de colores",
             42,
@@ -449,9 +450,9 @@ fn render_editor() {
             240,
             28,
             font_title,
-            235,
-            235,
-            240,
+            t.text[0],
+            t.text[1],
+            t.text[2],
             (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
         );
 
@@ -496,11 +497,11 @@ fn render_editor() {
             pb.bottom -= 1;
         }
         let (pr, pg, pb_col) = if is_pb_press {
-            (40, 40, 46)
+            (t.row_bg[0], t.row_bg[1], t.row_bg[2])
         } else if is_pb_hov {
-            (66, 66, 74)
+            (t.surface_hover[0], t.surface_hover[1], t.surface_hover[2])
         } else {
-            (50, 50, 56)
+            (t.surface[0], t.surface[1], t.surface[2])
         };
         surf.fill_rounded_rect(pb.left, pb.top, pb.right - pb.left, pb.bottom - pb.top, 7, 255, pr, pg, pb_col);
         surf.draw_rounded_rect_outline(
@@ -509,10 +510,10 @@ fn render_editor() {
             pb.right - pb.left,
             pb.bottom - pb.top,
             7,
-            if is_pb_hov { 200 } else { 110 },
-            130,
-            130,
-            145,
+            if is_pb_hov { 220 } else { 150 },
+            t.border[0],
+            t.border[1],
+            t.border[2],
         );
         surf.draw_text(
             "Seleccionar",
@@ -521,9 +522,9 @@ fn render_editor() {
             pb.right - pb.left,
             pb.bottom - pb.top,
             font_btn,
-            248,
-            248,
-            252,
+            t.text[0],
+            t.text[1],
+            t.text[2],
             (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
         );
 
@@ -545,7 +546,7 @@ fn render_editor() {
                     235,
                     245,
                 );
-                surf.fill_circle(cx, cy, 13, 255, 24, 24, 27);
+                surf.fill_circle(cx, cy, 13, 255, t.header_bg[0], t.header_bg[1], t.header_bg[2]);
             }
             let rad = if is_press { 10 } else if is_hov { 12 } else { 11 };
             surf.fill_circle(cx, cy, rad, 255, col[0], col[1], col[2]);
@@ -603,20 +604,21 @@ fn render_editor() {
             let (cr, cg, cb) = if is_copied {
                 (34, 68, 48)
             } else if is_press {
-                (38, 38, 44)
+                (t.bg[0], t.bg[1], t.bg[2])
             } else if is_hov {
-                (56, 56, 64)
+                (t.row_hover[0], t.row_hover[1], t.row_hover[2])
             } else {
-                (44, 44, 50)
+                (t.row_bg[0], t.row_bg[1], t.row_bg[2])
             };
             surf.fill_rounded_rect(cx, cy, cw, ch, 8, 255, cr, cg, cb);
 
+            let ac = crate::theme::accent_rgb();
             let (br, bg_c, bb, ba) = if is_copied {
                 (70, 210, 125, 220)
             } else if is_hov {
-                (0, 145, 255, 190)
+                (ac[0], ac[1], ac[2], 190)
             } else {
-                (85, 85, 95, 90)
+                (t.border[0], t.border[1], t.border[2], 140)
             };
             surf.draw_rounded_rect_outline(cx, cy, cw, ch, 8, ba, br, bg_c, bb);
 
@@ -627,9 +629,9 @@ fn render_editor() {
                 48,
                 ch,
                 font_small,
-                165,
-                170,
-                180,
+                t.text_muted[0],
+                t.text_muted[1],
+                t.text_muted[2],
                 (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
             );
 
@@ -640,9 +642,9 @@ fn render_editor() {
                 205,
                 ch,
                 font_val,
-                245,
-                245,
-                250,
+                t.text[0],
+                t.text[1],
+                t.text[2],
                 (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
             );
 
@@ -671,10 +673,11 @@ fn render_editor() {
                     28,
                     6,
                     255,
-                    if is_hov { 0 } else { 58 },
-                    if is_hov { 120 } else { 58 },
-                    if is_hov { 212 } else { 66 },
+                    if is_hov { t.accent[0] } else { t.surface[0] },
+                    if is_hov { t.accent[1] } else { t.surface[1] },
+                    if is_hov { t.accent[2] } else { t.surface[2] },
                 );
+                let copy_fg = if is_hov { t.accent_text_on } else { t.text };
                 surf.draw_text(
                     "Copiar",
                     badge_x,
@@ -682,9 +685,9 @@ fn render_editor() {
                     66,
                     28,
                     font_small,
-                    245,
-                    245,
-                    250,
+                    copy_fg[0],
+                    copy_fg[1],
+                    copy_fg[2],
                     (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
                 );
             }

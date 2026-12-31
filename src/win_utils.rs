@@ -409,10 +409,135 @@ impl AlphaSurface {
         g: u8,
         b: u8,
     ) {
-        if w <= 0 || h <= 0 {
+        if w <= 0 || h <= 0 || a == 0 {
             return;
         }
-        let rad = radius.min(w / 2).min(h / 2).max(0) as f32;
+        let rad_i = radius.min(w / 2).min(h / 2).max(0);
+        let rad = rad_i as f32;
+        let x0 = x.max(0);
+        let y0 = y.max(0);
+        let x1 = (x + w).min(self.width);
+        let y1 = (y + h).min(self.height);
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        let stride = self.width;
+        let buf = self.slice_mut();
+
+        let sa_full = a as u32;
+        let inv_full = 255 - sa_full;
+        let sr_full = ((r as u32 * sa_full) + 127) / 255;
+        let sg_full = ((g as u32 * sa_full) + 127) / 255;
+        let sb_full = ((b as u32 * sa_full) + 127) / 255;
+        let solid_px = (255u32 << 24) | ((r as u32) << 16) | ((g as u32) << 8) | (b as u32);
+
+        let fill_span_solid = |buf: &mut [u32], row: usize, sx0: i32, sx1: i32| {
+            if sx0 >= sx1 {
+                return;
+            }
+            let slice = &mut buf[row + sx0 as usize..row + sx1 as usize];
+            if sa_full >= 255 {
+                slice.fill(solid_px);
+            } else {
+                for dst_ref in slice.iter_mut() {
+                    let dst = *dst_ref;
+                    if dst == 0 {
+                        *dst_ref = (sa_full << 24) | (sr_full << 16) | (sg_full << 8) | sb_full;
+                    } else {
+                        let da = (dst >> 24) & 0xFF;
+                        let dr = (dst >> 16) & 0xFF;
+                        let dg = (dst >> 8) & 0xFF;
+                        let db = dst & 0xFF;
+                        let oa = sa_full + (da * inv_full + 127) / 255;
+                        let or = sr_full + (dr * inv_full + 127) / 255;
+                        let og = sg_full + (dg * inv_full + 127) / 255;
+                        let ob = sb_full + (db * inv_full + 127) / 255;
+                        *dst_ref = (oa.min(255) << 24)
+                            | (or.min(255) << 16)
+                            | (og.min(255) << 8)
+                            | ob.min(255);
+                    }
+                }
+            }
+        };
+
+        let blend_sdf_pixel = |buf: &mut [u32], row: usize, px: i32, py: i32| {
+            let dist = Self::rounded_rect_sdf(px, py, x, y, w, h, rad);
+            let cov = (0.5 - dist).clamp(0.0, 1.0);
+            if cov <= 0.0 {
+                return;
+            }
+            let sa = ((a as f32) * cov).round() as u32;
+            let sr = ((r as u32 * sa) + 127) / 255;
+            let sg = ((g as u32 * sa) + 127) / 255;
+            let sb = ((b as u32 * sa) + 127) / 255;
+            if sa >= 255 {
+                buf[row + px as usize] = (255 << 24) | (sr << 16) | (sg << 8) | sb;
+            } else {
+                let inv = 255 - sa;
+                let dst = buf[row + px as usize];
+                let da = (dst >> 24) & 0xFF;
+                let dr = (dst >> 16) & 0xFF;
+                let dg = (dst >> 8) & 0xFF;
+                let db = dst & 0xFF;
+                let oa = sa + (da * inv + 127) / 255;
+                let or = sr + (dr * inv + 127) / 255;
+                let og = sg + (dg * inv + 127) / 255;
+                let ob = sb + (db * inv + 127) / 255;
+                buf[row + px as usize] = (oa.min(255) << 24)
+                    | (or.min(255) << 16)
+                    | (og.min(255) << 8)
+                    | ob.min(255);
+            }
+        };
+
+        let top_corner_end = y + rad_i + 1;
+        let bot_corner_start = y + h - rad_i - 1;
+        let mid_x0 = (x + rad_i + 1).clamp(x0, x1);
+        let mid_x1 = (x + w - rad_i - 1).clamp(mid_x0, x1);
+
+        for py in y0..y1 {
+            let row = (py * stride) as usize;
+            if py >= top_corner_end && py < bot_corner_start {
+                // Banda central completamente plana: sin SDF ni sqrt
+                fill_span_solid(buf, row, x0, x1);
+            } else {
+                // Solo evaluar SDF en las esquinas izquierda y derecha; centro plano rápido
+                for px in x0..mid_x0 {
+                    blend_sdf_pixel(buf, row, px, py);
+                }
+                fill_span_solid(buf, row, mid_x0, mid_x1);
+                for px in mid_x1..x1 {
+                    blend_sdf_pixel(buf, row, px, py);
+                }
+            }
+        }
+    }
+
+    /// Dibuja un anillo redondeado sólido de grosor arbitrario mediante SDF en una sola pasada
+    /// (sin huecos ni anillos concéntricos en las esquinas).
+    pub fn draw_rounded_rect_ring(
+        &mut self,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        outer_radius: i32,
+        thickness: i32,
+        a: u8,
+        r: u8,
+        g: u8,
+        b: u8,
+    ) {
+        if w <= 0 || h <= 0 || thickness <= 0 {
+            return;
+        }
+        let thick = thickness.min(w / 2).min(h / 2).max(1);
+        let rad_out = outer_radius.min(w / 2).min(h / 2).max(0) as f32;
+        let iw = (w - thick * 2).max(0);
+        let ih = (h - thick * 2).max(0);
+        let rad_in = (rad_out - thick as f32).max(0.0);
+
         let x0 = x.max(0);
         let y0 = y.max(0);
         let x1 = (x + w).min(self.width);
@@ -420,36 +545,43 @@ impl AlphaSurface {
         let stride = self.width;
         let buf = self.slice_mut();
 
+        let inner_left = x + thick + 1;
+        let inner_right = x + w - thick - 1;
+        let inner_top = y + thick + 1;
+        let inner_bottom = y + h - thick - 1;
+
         for py in y0..y1 {
             let row = (py * stride) as usize;
+            let in_y_interior = py > inner_top && py < inner_bottom;
             for px in x0..x1 {
-                let dist = Self::rounded_rect_sdf(px, py, x, y, w, h, rad);
-                let cov = (0.5 - dist).clamp(0.0, 1.0);
+                if in_y_interior && px > inner_left && px < inner_right {
+                    continue;
+                }
+                let d_out = Self::rounded_rect_sdf(px, py, x, y, w, h, rad_out);
+                let cov_out = (0.5 - d_out).clamp(0.0, 1.0);
+                if cov_out <= 0.0 {
+                    continue;
+                }
+                let cov_in = if iw > 0 && ih > 0 {
+                    let d_in =
+                        Self::rounded_rect_sdf(px, py, x + thick, y + thick, iw, ih, rad_in);
+                    (0.5 - d_in).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let cov = (cov_out - cov_in).clamp(0.0, 1.0);
                 if cov <= 0.0 {
                     continue;
                 }
-                let sa = ((a as f32) * cov).round() as u32;
-                let sr = ((r as u32 * sa) + 127) / 255;
-                let sg = ((g as u32 * sa) + 127) / 255;
-                let sb = ((b as u32 * sa) + 127) / 255;
-                if sa >= 255 {
-                    buf[row + px as usize] = (255 << 24) | (sr << 16) | (sg << 8) | sb;
-                } else {
-                    let inv = 255 - sa;
-                    let dst = buf[row + px as usize];
-                    let da = (dst >> 24) & 0xFF;
-                    let dr = (dst >> 16) & 0xFF;
-                    let dg = (dst >> 8) & 0xFF;
-                    let db = dst & 0xFF;
-                    let oa = sa + (da * inv + 127) / 255;
-                    let or = sr + (dr * inv + 127) / 255;
-                    let og = sg + (dg * inv + 127) / 255;
-                    let ob = sb + (db * inv + 127) / 255;
-                    buf[row + px as usize] = (oa.min(255) << 24)
-                        | (or.min(255) << 16)
-                        | (og.min(255) << 8)
-                        | ob.min(255);
+                let eff_a = ((a as f32 * cov).round() as u32).min(255);
+                if eff_a == 0 {
+                    continue;
                 }
+                let idx = row + px as usize;
+                let pr = (r as u32 * eff_a + 127) / 255;
+                let pg = (g as u32 * eff_a + 127) / 255;
+                let pb = (b as u32 * eff_a + 127) / 255;
+                buf[idx] = (eff_a << 24) | (pr << 16) | (pg << 8) | pb;
             }
         }
     }
@@ -466,44 +598,77 @@ impl AlphaSurface {
         g: u8,
         b: u8,
     ) {
-        if w <= 0 || h <= 0 {
+        if w <= 0 || h <= 0 || a == 0 {
             return;
         }
-        let rad = radius.min(w / 2).min(h / 2).max(0) as f32;
+        let rad_i = radius.min(w / 2).min(h / 2).max(0);
+        let rad = rad_i as f32;
         let x0 = x.max(0);
         let y0 = y.max(0);
         let x1 = (x + w).min(self.width);
         let y1 = (y + h).min(self.height);
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
         let stride = self.width;
         let buf = self.slice_mut();
 
+        let edge_pad = rad_i + 2;
+        let top_band_end = y + 2;
+        let bot_band_start = y + h - 2;
+        let top_corner_end = y + edge_pad;
+        let bot_corner_start = y + h - edge_pad;
+
+        let stroke_px = |buf: &mut [u32], row: usize, px: i32, py: i32| {
+            let dist = Self::rounded_rect_sdf(px, py, x, y, w, h, rad);
+            let cov = (0.65 - (dist + 0.5).abs()).clamp(0.0, 1.0);
+            if cov <= 0.0 {
+                return;
+            }
+            let sa = ((a as f32) * cov).round() as u32;
+            let inv = 255 - sa;
+            let sr = ((r as u32 * sa) + 127) / 255;
+            let sg = ((g as u32 * sa) + 127) / 255;
+            let sb = ((b as u32 * sa) + 127) / 255;
+            let dst = buf[row + px as usize];
+            let da = (dst >> 24) & 0xFF;
+            let dr = (dst >> 16) & 0xFF;
+            let dg = (dst >> 8) & 0xFF;
+            let db = dst & 0xFF;
+            let oa = sa + (da * inv + 127) / 255;
+            let or = sr + (dr * inv + 127) / 255;
+            let og = sg + (dg * inv + 127) / 255;
+            let ob = sb + (db * inv + 127) / 255;
+            buf[row + px as usize] = (oa.min(255) << 24)
+                | (or.min(255) << 16)
+                | (og.min(255) << 8)
+                | ob.min(255);
+        };
+
         for py in y0..y1 {
             let row = (py * stride) as usize;
-            for px in x0..x1 {
-                let dist = Self::rounded_rect_sdf(px, py, x, y, w, h, rad);
-                // 1px crisp anti-aliased stroke just inside the outer edge
-                let cov = (0.65 - (dist + 0.5).abs()).clamp(0.0, 1.0);
-                if cov <= 0.0 {
-                    continue;
+            if py < top_band_end || py >= bot_band_start {
+                for px in x0..x1 {
+                    stroke_px(buf, row, px, py);
                 }
-                let sa = ((a as f32) * cov).round() as u32;
-                let inv = 255 - sa;
-                let sr = ((r as u32 * sa) + 127) / 255;
-                let sg = ((g as u32 * sa) + 127) / 255;
-                let sb = ((b as u32 * sa) + 127) / 255;
-                let dst = buf[row + px as usize];
-                let da = (dst >> 24) & 0xFF;
-                let dr = (dst >> 16) & 0xFF;
-                let dg = (dst >> 8) & 0xFF;
-                let db = dst & 0xFF;
-                let oa = sa + (da * inv + 127) / 255;
-                let or = sr + (dr * inv + 127) / 255;
-                let og = sg + (dg * inv + 127) / 255;
-                let ob = sb + (db * inv + 127) / 255;
-                buf[row + px as usize] = (oa.min(255) << 24)
-                    | (or.min(255) << 16)
-                    | (og.min(255) << 8)
-                    | ob.min(255);
+            } else if py < top_corner_end || py >= bot_corner_start {
+                let lx1 = (x + edge_pad).clamp(x0, x1);
+                let rx0 = (x + w - edge_pad).clamp(lx1, x1);
+                for px in x0..lx1 {
+                    stroke_px(buf, row, px, py);
+                }
+                for px in rx0..x1 {
+                    stroke_px(buf, row, px, py);
+                }
+            } else {
+                let lx1 = (x + 2).clamp(x0, x1);
+                let rx0 = (x + w - 2).clamp(lx1, x1);
+                for px in x0..lx1 {
+                    stroke_px(buf, row, px, py);
+                }
+                for px in rx0..x1 {
+                    stroke_px(buf, row, px, py);
+                }
             }
         }
     }

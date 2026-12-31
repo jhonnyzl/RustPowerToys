@@ -537,9 +537,10 @@ fn render_toolbar() {
         let Some(st) = borrow.as_ref() else { return };
         let Some(mut surf) = AlphaSurface::new(TB_W, TB_H) else { return };
 
+        let t = crate::theme::current();
         surf.clear(0);
-        surf.fill_rounded_rect(0, 0, TB_W, TB_H, 10, 245, 42, 38, 36);
-        surf.draw_rounded_rect_outline(0, 0, TB_W, TB_H, 10, 180, 100, 96, 94);
+        surf.fill_rounded_rect(0, 0, TB_W, TB_H, 10, 245, t.bg[0], t.bg[1], t.bg[2]);
+        surf.draw_rounded_rect_outline(0, 0, TB_W, TB_H, 10, 180, t.border[0], t.border[1], t.border[2]);
 
         let icons = ["[+]", "┼", "├──┤", "I", "✕"];
         let font = create_ui_font(16, true, false);
@@ -557,12 +558,13 @@ fn render_toolbar() {
             let is_close = i == 4;
 
             if is_active || is_hov {
+                let ac = t.accent;
                 let (r, g, b) = if is_close && is_hov {
                     (196, 43, 43)
                 } else if is_active {
-                    (0, 120, 212)
+                    (ac[0], ac[1], ac[2])
                 } else {
-                    (66, 62, 60)
+                    (t.surface_hover[0], t.surface_hover[1], t.surface_hover[2])
                 };
                 surf.fill_rounded_rect(
                     rc.left,
@@ -579,8 +581,10 @@ fn render_toolbar() {
 
             let (tr, tg, tb) = if is_close && !is_hov {
                 (235, 72, 72)
+            } else if is_active && !(is_close && is_hov) {
+                (t.accent_text_on[0], t.accent_text_on[1], t.accent_text_on[2])
             } else {
-                (245, 245, 245)
+                (t.text[0], t.text[1], t.text[2])
             };
             surf.draw_text(
                 icons[i],
@@ -596,7 +600,7 @@ fn render_toolbar() {
             );
         }
 
-        surf.fill_rect(199, 10, 1, TB_H - 20, 120, 120, 120, 125);
+        surf.fill_rect(199, 10, 1, TB_H - 20, 120, t.divider[0], t.divider[1], t.divider[2]);
 
         unsafe {
             let _ = DeleteObject(font);

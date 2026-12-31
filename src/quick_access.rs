@@ -33,6 +33,8 @@ const TIMER_QA_ANIM: usize = 401;
 enum QaHit {
     None,
     Tile(usize),
+    ThemeModeBtn,
+    AccentToggleBtn,
     HideBtn,
     ExitBtn,
 }
@@ -51,6 +53,8 @@ struct QuickAccessState {
     is_dragging: bool,
     tile_rects: [RECT; 6],
     tile_pos: [(f32, f32); 6],
+    theme_rect: RECT,
+    accent_rect: RECT,
     exit_rect: RECT,
     hide_rect: RECT,
     fade_alpha: u8,
@@ -191,6 +195,8 @@ pub fn toggle_quick_access(main_hwnd: HWND) {
             is_dragging: false,
             tile_rects,
             tile_pos,
+            theme_rect: RECT { left: 18, top: QA_H - 48, right: 146, bottom: QA_H - 18 },
+            accent_rect: RECT { left: 154, top: QA_H - 48, right: 296, bottom: QA_H - 18 },
             hide_rect: RECT { left: QA_W - 156, top: QA_H - 50, right: QA_W - 88, bottom: QA_H - 16 },
             exit_rect: RECT { left: QA_W - 80, top: QA_H - 50, right: QA_W - 18, bottom: QA_H - 16 },
             fade_alpha: 0,
@@ -222,15 +228,16 @@ fn render_quick_access() {
         let Some(st) = borrow.as_ref() else { return };
         let Some(mut surf) = AlphaSurface::new(QA_W, QA_H) else { return };
 
+        let t = crate::theme::current();
         surf.clear(0);
-        surf.fill_rounded_rect(0, 0, QA_W, QA_H, 12, 245, 34, 31, 29);
-        surf.fill_rounded_rect(1, QA_H - 58, QA_W - 2, 57, 11, 255, 26, 24, 22);
-        surf.fill_rect(1, QA_H - 58, QA_W - 2, 12, 255, 26, 24, 22);
-        surf.draw_rounded_rect_outline(0, 0, QA_W, QA_H, 12, 175, 92, 86, 82);
+        surf.fill_rounded_rect(0, 0, QA_W, QA_H, 12, 246, t.bg[0], t.bg[1], t.bg[2]);
+        surf.fill_rounded_rect(1, QA_H - 58, QA_W - 2, 57, 11, 255, t.header_bg[0], t.header_bg[1], t.header_bg[2]);
+        surf.fill_rect(1, QA_H - 58, QA_W - 2, 12, 255, t.header_bg[0], t.header_bg[1], t.header_bg[2]);
+        surf.draw_rounded_rect_outline(0, 0, QA_W, QA_H, 12, 175, t.border[0], t.border[1], t.border[2]);
 
         let font_title = create_ui_font(20, true, false);
         let font_label = create_ui_font(15, false, true);
-        let font_sub = create_ui_font(14, false, false);
+        let font_sub = create_ui_font(13, false, false);
 
         surf.draw_text(
             "Acceso rápido",
@@ -239,9 +246,9 @@ fn render_quick_access() {
             220,
             34,
             font_title,
-            248,
-            248,
-            250,
+            t.text[0],
+            t.text[1],
+            t.text[2],
             (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
         );
         surf.draw_text(
@@ -251,9 +258,9 @@ fn render_quick_access() {
             QA_W - 262,
             30,
             font_sub,
-            if st.is_dragging { 120 } else { 195 },
-            if st.is_dragging { 205 } else { 200 },
-            if st.is_dragging { 255 } else { 210 },
+            if st.is_dragging { t.accent[0] } else { t.text_muted[0] },
+            if st.is_dragging { t.accent[1] } else { t.text_muted[1] },
+            if st.is_dragging { t.accent[2] } else { t.text_muted[2] },
             (windows::Win32::Graphics::Gdi::DT_RIGHT | DT_VCENTER | DT_SINGLELINE).0,
         );
 
@@ -267,17 +274,18 @@ fn render_quick_access() {
                     slot_rc.right - slot_rc.left,
                     slot_rc.bottom - slot_rc.top,
                     10,
-                    130,
-                    110,
-                    180,
-                    255,
+                    160,
+                    t.accent[0],
+                    t.accent[1],
+                    t.accent[2],
                 );
             }
         }
 
         let draw_tile = |surf: &mut AlphaSurface, i: usize, floating: bool| {
             let id = &st.order[i];
-            let (name, hk, accent, _) = tool_meta(id);
+            let (name, hk, base_accent, _) = tool_meta(id);
+            let accent = if t.use_windows_accent { t.accent } else { base_accent };
             let base = st.tile_rects[i];
             let tw = base.right - base.left;
             let th = base.bottom - base.top;
@@ -302,13 +310,13 @@ fn render_quick_access() {
                 surf.fill_rounded_rect(rc.left + 4, rc.top + 6, tw, th, 10, 120, 0, 0, 0);
             }
             let (tr, tg, tb) = if floating {
-                (68, 63, 60)
+                (t.surface_hover[0], t.surface_hover[1], t.surface_hover[2])
             } else if is_press {
-                (38, 35, 33)
+                (t.bg[0], t.bg[1], t.bg[2])
             } else if is_hov {
-                (62, 57, 53)
+                (t.row_hover[0], t.row_hover[1], t.row_hover[2])
             } else {
-                (45, 42, 39)
+                (t.surface[0], t.surface[1], t.surface[2])
             };
             surf.fill_rounded_rect(
                 rc.left,
@@ -328,14 +336,15 @@ fn render_quick_access() {
                 rc.bottom - rc.top,
                 10,
                 if floating || is_hov { 230 } else { 90 },
-                if floating || is_hov { accent[0] } else { 110 },
-                if floating || is_hov { accent[1] } else { 105 },
-                if floating || is_hov { accent[2] } else { 100 },
+                if floating || is_hov { accent[0] } else { t.border[0] },
+                if floating || is_hov { accent[1] } else { t.border[1] },
+                if floating || is_hov { accent[2] } else { t.border[2] },
             );
 
             let cx = (rc.left + rc.right) / 2;
             let cy = rc.top + 38;
-            surf.fill_rounded_rect(cx - 19, cy - 19, 38, 38, 8, 255, accent[0], accent[1], accent[2]);
+            // El icono de cada app conserva SIEMPRE su color propio, sin acento de Windows.
+            surf.fill_rounded_rect(cx - 19, cy - 19, 38, 38, 8, 255, base_accent[0], base_accent[1], base_accent[2]);
             match id.as_str() {
                 "color_picker" => {
                     surf.fill_circle(cx, cy, 7, 255, 255, 255, 255);
@@ -371,9 +380,9 @@ fn render_quick_access() {
                 rc.right - rc.left - 8,
                 24,
                 font_label,
-                248,
-                248,
-                252,
+                t.text[0],
+                t.text[1],
+                t.text[2],
                 (DT_CENTER | DT_SINGLELINE).0,
             );
             surf.draw_text(
@@ -383,9 +392,9 @@ fn render_quick_access() {
                 rc.right - rc.left - 8,
                 22,
                 font_sub,
-                212,
-                216,
-                224,
+                t.text_secondary[0],
+                t.text_secondary[1],
+                t.text_secondary[2],
                 (DT_CENTER | DT_SINGLELINE).0,
             );
         };
@@ -403,17 +412,30 @@ fn render_quick_access() {
             }
         }
 
-        surf.draw_text(
-            "Shift+Arrastrar: acoplar  |  Ctrl+Shift+Q: menú",
-            18,
-            QA_H - 50,
-            310,
-            34,
-            font_sub,
-            205,
-            208,
-            216,
-            (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
+        // Controles globales de Tema y Acento de Windows en la barra inferior
+        let draw_footer_chip = |surf: &mut AlphaSurface, rc: RECT, txt: &str, active: bool, hov: bool| {
+            let bg = if active {
+                t.accent_pill_bg
+            } else if hov {
+                t.surface_hover
+            } else {
+                t.surface
+            };
+            let bd = if active { t.accent_pill_border } else { t.border };
+            let fg = if active { t.accent_pill_text } else { t.text_secondary };
+            surf.fill_rounded_rect(rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, 6, 255, bg[0], bg[1], bg[2]);
+            surf.draw_rounded_rect_outline(rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, 6, 175, bd[0], bd[1], bd[2]);
+            surf.draw_text(txt, rc.left + 6, rc.top, rc.right - rc.left - 12, rc.bottom - rc.top, font_sub, fg[0], fg[1], fg[2], (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
+        };
+        let cur_mode = crate::theme::theme_mode();
+        draw_footer_chip(&mut surf, st.theme_rect, cur_mode.label(), false, st.hovered == QaHit::ThemeModeBtn);
+        let win_acc = crate::theme::use_windows_accent();
+        draw_footer_chip(
+            &mut surf,
+            st.accent_rect,
+            if win_acc { "Acento Win: ON" } else { "Acento Win: OFF" },
+            win_acc,
+            st.hovered == QaHit::AccentToggleBtn,
         );
 
         let hr = st.hide_rect;
@@ -425,9 +447,9 @@ fn render_quick_access() {
             hr.bottom - hr.top,
             6,
             255,
-            if hide_hov { 68 } else { 48 },
-            if hide_hov { 64 } else { 45 },
-            if hide_hov { 60 } else { 42 },
+            if hide_hov { t.surface_hover[0] } else { t.surface[0] },
+            if hide_hov { t.surface_hover[1] } else { t.surface[1] },
+            if hide_hov { t.surface_hover[2] } else { t.surface[2] },
         );
         surf.draw_text(
             "Ocultar",
@@ -436,9 +458,9 @@ fn render_quick_access() {
             hr.right - hr.left,
             hr.bottom - hr.top,
             font_sub,
-            235,
-            235,
-            240,
+            t.text[0],
+            t.text[1],
+            t.text[2],
             (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
         );
 
@@ -484,6 +506,12 @@ fn hit_test_qa(st: &QuickAccessState, x: i32, y: i32) -> QaHit {
         if in_rc(rc) {
             return QaHit::Tile(i);
         }
+    }
+    if in_rc(&st.theme_rect) {
+        return QaHit::ThemeModeBtn;
+    }
+    if in_rc(&st.accent_rect) {
+        return QaHit::AccentToggleBtn;
     }
     if in_rc(&st.hide_rect) {
         return QaHit::HideBtn;
@@ -665,6 +693,19 @@ unsafe extern "system" fn qa_wnd_proc(
                             let (_, _, _, msg_id) = tool_meta(id);
                             action = Some((st.main_hwnd, msg_id));
                         }
+                    }
+                    QaHit::ThemeModeBtn => {
+                        let mut cfg = AppConfig::load();
+                        let next = crate::theme::ThemeMode::from_str(&cfg.theme_mode).next();
+                        cfg.theme_mode = next.as_str().to_string();
+                        crate::theme::sync_from_config(&cfg);
+                        cfg.save();
+                    }
+                    QaHit::AccentToggleBtn => {
+                        let mut cfg = AppConfig::load();
+                        cfg.use_windows_accent = !cfg.use_windows_accent;
+                        crate::theme::sync_from_config(&cfg);
+                        cfg.save();
                     }
                     QaHit::ExitBtn => action = Some((st.main_hwnd, WM_APP_EXIT)),
                     QaHit::HideBtn => hide_only = true,

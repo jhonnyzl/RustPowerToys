@@ -31,10 +31,41 @@ pub enum LayoutPreset {
     Custom,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+fn default_theme_mode() -> String {
+    "system".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
 pub struct KeyRemap {
     pub from_vk: u16,
     pub to_vk: u16,
+    /// Modificadores opcionales al mapear una tecla individual a un atajo (1=Alt, 2=Ctrl, 4=Shift, 8=Win)
+    pub to_mods: u32,
+    /// Si es true, desactiva la tecla completamente (evento nulo)
+    pub disabled: bool,
+    /// Texto Unicode arbitrario opcional a enviar con KEYEVENTF_UNICODE
+    pub to_text: Option<String>,
+    /// Si es false, la regla permanece guardada pero inactiva (toggle individual estilo PowerToys)
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+impl Default for KeyRemap {
+    fn default() -> Self {
+        Self {
+            from_vk: 0,
+            to_vk: 0,
+            to_mods: 0,
+            disabled: false,
+            to_text: None,
+            enabled: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -44,10 +75,36 @@ pub struct MacroStep {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
 pub struct MacroBinding {
     pub trigger_mods: u32,
     pub trigger_vk: u16,
+    /// Segundo paso opcional para acordes (chords), p. ej. Ctrl+K seguido de Ctrl+C
+    pub chord_mods: u32,
+    pub chord_vk: u16,
+    /// Nombre del proceso ejecutable opcional (p. ej. "notepad.exe", sin distinguir mayúsculas)
+    pub target_app: Option<String>,
     pub steps: Vec<MacroStep>,
+    /// Texto Unicode arbitrario opcional a enviar con KEYEVENTF_UNICODE
+    pub output_text: Option<String>,
+    /// Si es false, la regla permanece guardada pero inactiva (toggle individual estilo PowerToys)
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+impl Default for MacroBinding {
+    fn default() -> Self {
+        Self {
+            trigger_mods: 0,
+            trigger_vk: 0,
+            chord_mods: 0,
+            chord_vk: 0,
+            target_app: None,
+            steps: Vec::new(),
+            output_text: None,
+            enabled: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -170,6 +227,8 @@ pub struct AppConfig {
     pub key_remaps: Vec<KeyRemap>,
     pub key_macros: Vec<MacroBinding>,
     pub aot_show_border: bool,
+    #[serde(default = "default_true")]
+    pub aot_use_accent: bool,
     pub aot_border_color: [u8; 3],
     pub aot_border_thickness: i32,
     pub aot_border_opacity: u8, // 20..=100 (%)
@@ -179,6 +238,10 @@ pub struct AppConfig {
     pub fancyzones_drag_mods: u32, // bitmask: 1=Alt, 2=Ctrl, 4=Shift, 8=Win, 0=Always
     pub fancyzones_max_hover: bool,
     pub start_with_windows: bool,
+    #[serde(default = "default_true")]
+    pub use_windows_accent: bool,
+    #[serde(default = "default_theme_mode")]
+    pub theme_mode: String,
     pub caps_indicator: CapsLockConfig,
 }
 
@@ -211,6 +274,7 @@ impl Default for AppConfig {
             key_remaps: Vec::new(),
             key_macros: Vec::new(),
             aot_show_border: true,
+            aot_use_accent: true,
             aot_border_color: [0, 145, 255],
             aot_border_thickness: 3,
             aot_border_opacity: 100,
@@ -220,6 +284,8 @@ impl Default for AppConfig {
             fancyzones_drag_mods: 4, // Shift
             fancyzones_max_hover: true,
             start_with_windows: true,
+            use_windows_accent: true,
+            theme_mode: default_theme_mode(),
             caps_indicator: CapsLockConfig::default(),
         }
     }
