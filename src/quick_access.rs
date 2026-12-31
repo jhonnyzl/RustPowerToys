@@ -126,6 +126,19 @@ fn start_qa_fade_out(hwnd: HWND) {
     }
 }
 
+pub fn show_quick_access(main_hwnd: HWND) {
+    let existing = QA_STATE.with(|cell| cell.borrow().as_ref().map(|s| (s.hwnd, s.fade_dir)));
+    if let Some((hwnd, fade_dir)) = existing {
+        unsafe {
+            if IsWindowVisible(hwnd).as_bool() && fade_dir != -1 {
+                let _ = SetForegroundWindow(hwnd);
+                return;
+            }
+        }
+    }
+    toggle_quick_access(main_hwnd);
+}
+
 pub fn toggle_quick_access(main_hwnd: HWND) {
     let existing = QA_STATE.with(|cell| cell.borrow().as_ref().map(|s| (s.hwnd, s.fade_dir)));
     if let Some((hwnd, fade_dir)) = existing {

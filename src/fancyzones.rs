@@ -29,7 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed,
     KillTimer, PostMessageW, SendMessageTimeoutW, SendMessageW, SetForegroundWindow, SetTimer,
     SetWindowPos, ShowWindow, WindowFromPoint, EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZESTART,
-    GA_ROOT, GWL_STYLE, HICON, HMENU, HTMAXBUTTON, HWND_TOPMOST, ICONINFO, ICON_BIG, ICON_SMALL,
+    GA_ROOT, GWL_EXSTYLE, GWL_STYLE, HICON, HMENU, HTMAXBUTTON, HWND_TOPMOST, ICONINFO, ICON_BIG, ICON_SMALL,
     IDC_ARROW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SWP_NOACTIVATE, SWP_NOZORDER, SWP_NOMOVE, SWP_NOSIZE,
     SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
     WM_APP, WM_CHAR, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST,
@@ -540,15 +540,29 @@ pub fn app_key_for_window(hwnd: HWND) -> Option<String> {
     }
 }
 
+fn is_restorable_app_window(hwnd: HWND) -> bool {
+    unsafe {
+        if !IsWindowVisible(hwnd).as_bool()
+            || IsIconic(hwnd).as_bool()
+            || IsZoomed(hwnd).as_bool()
+            || !GetWindow(hwnd, GW_OWNER).map(|h| h.0.is_null()).unwrap_or(true)
+        {
+            return false;
+        }
+        let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        if (ex_style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0)) != 0 {
+            return false;
+        }
+        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        (style & WS_THICKFRAME.0) != 0
+    }
+}
+
 /// Restaura las ventanas visibles que tengan una zona asignada (al iniciar o al cambiar la pantalla).
 pub fn restore_window_zones() {
     unsafe extern "system" fn enum_cb(hwnd: HWND, lparam: LPARAM) -> windows::Win32::Foundation::BOOL {
         let list = &mut *(lparam.0 as *mut Vec<HWND>);
-        if IsWindowVisible(hwnd).as_bool()
-            && !IsIconic(hwnd).as_bool()
-            && !IsZoomed(hwnd).as_bool()
-            && GetWindow(hwnd, GW_OWNER).map(|h| h.0.is_null()).unwrap_or(true)
-        {
+        if is_restorable_app_window(hwnd) {
             list.push(hwnd);
         }
         true.into()
@@ -761,14 +775,16 @@ unsafe extern "system" fn win_event_proc(
         if let Some((h, r, saved)) = snap_info {
             snap_window_to_rect(h, &r);
             if let Some(zn) = saved {
-                DRAG_STATE.with(|cell| {
-                    if let Some(st) = cell.borrow_mut().as_mut() {
-                        if let Some(key) = app_key_for_window(h) {
-                            st.config.zone_assignments.insert(key, zn);
-                            st.config.save();
+                if is_restorable_app_window(h) {
+                    DRAG_STATE.with(|cell| {
+                        if let Some(st) = cell.borrow_mut().as_mut() {
+                            if let Some(key) = app_key_for_window(h) {
+                                st.config.zone_assignments.insert(key, zn);
+                                st.config.save();
+                            }
                         }
-                    }
-                });
+                    });
+                }
             }
         }
     }

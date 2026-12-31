@@ -15,8 +15,9 @@ mod win_utils;
 
 use std::cell::RefCell;
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
@@ -28,20 +29,22 @@ use windows::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, LoadIconW,
-    PostQuitMessage, TranslateMessage, HMENU, IDI_APPLICATION, MSG, WM_APP, WM_COMMAND, WM_DESTROY,
-    WM_DISPLAYCHANGE, WM_HOTKEY, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER, WS_OVERLAPPEDWINDOW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW,
+    LoadIconW, PostMessageW, PostQuitMessage, TranslateMessage, HMENU, IDI_APPLICATION, MSG,
+    WM_APP, WM_COMMAND, WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY, WM_LBUTTONUP, WM_RBUTTONUP,
+    WM_TIMER, WS_OVERLAPPEDWINDOW,
 };
 
 use config::AppConfig;
 use quick_access::{
-    destroy_quick_access, toggle_quick_access, WM_APP_EXIT, WM_LAUNCH_ALWAYS_ON_TOP,
-    WM_LAUNCH_CAPS_INDICATOR, WM_LAUNCH_COLOR_PICKER, WM_LAUNCH_FANCYZONES,
+    destroy_quick_access, show_quick_access, toggle_quick_access, WM_APP_EXIT,
+    WM_LAUNCH_ALWAYS_ON_TOP, WM_LAUNCH_CAPS_INDICATOR, WM_LAUNCH_COLOR_PICKER, WM_LAUNCH_FANCYZONES,
     WM_LAUNCH_KEYBOARD_MANAGER, WM_LAUNCH_SCREEN_RULER,
 };
 use win_utils::{register_window_class, to_wide};
 
 const WM_TRAY_ICON: u32 = WM_APP + 50;
+const WM_SHOW_EXISTING: u32 = WM_APP + 51;
 const HK_QUICK_ACCESS: i32 = 1;
 const HK_COLOR_PICKER: i32 = 2;
 const HK_SCREEN_RULER: i32 = 3;
@@ -333,6 +336,10 @@ unsafe extern "system" fn main_wnd_proc(
             });
             LRESULT(0)
         }
+        WM_SHOW_EXISTING => {
+            show_quick_access(hwnd);
+            LRESULT(0)
+        }
         WM_DISPLAYCHANGE => {
             fancyzones::restore_window_zones();
             DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -359,13 +366,30 @@ fn main() {
     }
 
     let class_name = "RustPowerToys_MainController";
+    let wide_class = to_wide(class_name);
+    let mutex_name = to_wide("Local\\RustPowerToys_SingleInstance");
+    let mutex = unsafe { CreateMutexW(None, false, PCWSTR(mutex_name.as_ptr())) };
+    let already_running = unsafe { GetLastError() == ERROR_ALREADY_EXISTS };
+    if already_running {
+        unsafe {
+            if let Ok(existing) = FindWindowW(PCWSTR(wide_class.as_ptr()), None) {
+                if !existing.0.is_null() {
+                    let _ = PostMessageW(existing, WM_SHOW_EXISTING, WPARAM(0), LPARAM(0));
+                }
+            }
+            if let Ok(h) = mutex {
+                let _ = CloseHandle(h);
+            }
+        }
+        return;
+    }
+
     let _ = register_window_class(
         class_name,
         Some(main_wnd_proc),
         win_utils::default_arrow_cursor(),
     );
 
-    let wide_class = to_wide(class_name);
     let wide_title = to_wide("RustPowerToys");
     let hwnd = unsafe {
         CreateWindowExW(
@@ -408,6 +432,9 @@ fn main() {
         while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
+        }
+        if let Ok(h) = mutex {
+            let _ = CloseHandle(h);
         }
     }
 }

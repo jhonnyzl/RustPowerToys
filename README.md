@@ -2,7 +2,7 @@
 
 Funciones de **Microsoft PowerToys** reescritas en **Rust** nativo para Windows (Win32 + GDI/SDF antialiased), ligeras y rápidas.
 
-> **v0.8.0** — Ejecutable principal de **~1.1 MB** e instalador autónomo de **~1.4 MB** (conserva tus configuraciones al actualizar y avisa si hay nuevas versiones en GitHub).
+> **v0.8.1** — Ejecutable principal de **~1.1 MB** e instalador autónomo de **~1.4 MB** (instancia única, conserva tus configuraciones al actualizar y avisa si hay nuevas versiones en GitHub).
 
 ## Herramientas incluidas
 
