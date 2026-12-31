@@ -2,18 +2,18 @@
 
 Funciones de **Microsoft PowerToys** reescritas en **Rust** nativo para Windows (Win32 + GDI/SDF antialiased), ligeras y rápidas.
 
-> **v0.2.0** — Ejecutable principal de **~700 KB** e instalador autónomo de **~1 MB** (conserva tus configuraciones al actualizar y avisa si hay nuevas versiones en GitHub).
+> **v0.7.0** — Ejecutable principal de **~1 MB** e instalador autónomo de **~1.3 MB** (conserva tus configuraciones al actualizar y avisa si hay nuevas versiones en GitHub).
 
 ## Herramientas incluidas
 
 | Herramienta | Atajo | Descripción |
 | :--- | :--- | :--- |
-| **Acceso rápido** | `Ctrl + Shift + Q` | Panel flotante en la esquina inferior derecha del monitor principal con tarjetas reordenables mediante arrastrar y soltar, cierre al hacer clic fuera y animación *fade in/out*. |
+| **Acceso rápido** | `Ctrl + Shift + Q` | Panel flotante en la esquina inferior derecha del monitor principal con tarjetas reordenables mediante arrastrar y soltar, selector de tema claro/oscuro y acento de Windows, cierre al hacer clic fuera (incluyendo barra de tareas) y animación *fade in/out*. |
 | **FancyZones** | `Ctrl + Shift + Z` | Editor de zonas por monitor con presets (`Ninguna`, `3 Columnas`, `2 Filas`, `2 × 2`, `Prioritario`, `1 + 2`, `Personalizado`), **zonas flotantes** (`+ Flotante`) superpuestas y movibles con el mouse, **Hover Max** (menú estilo Windows 11 al pasar el mouse por el botón de maximizar en apps clásicas y con barra personalizada), redimensionado con asas laterales y esquinas, edición en píxeles, margen para dock/barra inferior y atajo configurable para arrastrar (predeterminado `Shift + Arrastrar`). |
 | **Selector de colores** | `Ctrl + Shift + C` | Muestreador rápido sin ocultar la barra de tareas ni el dock, historial de colores y editor con conversiones (`HEX`, `RGB`, `HSL`) y paleta de tonos. |
 | **Regla de pantalla** | `Ctrl + Shift + M` | Regla fluida multimonitor con detección de bordes por gradiente local y modos de medición. |
-| **Always on Top** | `Ctrl + Shift + T` | Fija ventanas en primer plano con borde personalizable (color, grosor, opacidad), atajo editable con captura en tiempo real y control de opacidad. |
-| **Admin. de teclado** | `Ctrl + Shift + K` | Remapeo de teclas, soporte para **macros**, compatibilidad con teclas especiales (`F13`–`F24`, etc.) y **probador de teclado** integrado. |
+| **Always on Top** | `Ctrl + Shift + T` | Fija ventanas en primer plano con anillo redondeado SDF y borde con acento de Windows personalizable (color, grosor, opacidad), atajo editable con captura en tiempo real y control de opacidad. |
+| **Admin. de teclado** | `Ctrl + Shift + K` | Motor precompilado con remapeo de teclas, **reglas por aplicación**, **acordes**, envío de **texto Unicode**, desactivar tecla, toggle individual, búsqueda/filtros, modal de edición y **probador de teclado** integrado. |
 | **CapsLock Indicator** | `Ctrl + Shift + L` | Indicador OSD para Mayús, Bloq Núm y Bloq Despl con opción de modo persistente, **fade in/out**, tamaño y fuente configurables, selectores RGB y textos editables con cursor. |
 
 ## Capturas
@@ -49,7 +49,7 @@ Funciones de **Microsoft PowerToys** reescritas en **Rust** nativo para Windows 
 ## Instalación
 
 1. Ve a la sección de [**Releases**](https://github.com/jhonnyzl/RustPowerToys/releases/latest).
-2. Descarga **`rust-powertoys-setup.exe`** (instalador recomendado) o **`rust-powertoys.exe`** (portable).
+2. Descarga **`RustPowerToys-setup.exe`** (instalador recomendado) o **`RustPowerToys.exe`** (portable).
 3. El instalador:
    - Instala en `%LOCALAPPDATA%\RustPowerToys`.
    - Configura inicio automático con Windows (activado por defecto, opcional).
@@ -69,16 +69,13 @@ Requisitos: Rust (`cargo`) en Windows.
 # Ejecutar pruebas
 cargo test
 
-# Compilar aplicación principal (release)
-cargo build --release
-
-# Compilar instalador autónomo (embebe target/release/rust-powertoys.exe)
-cargo build --release --manifest-path installer/Cargo.toml
+# Compilar ambos binarios (release) en target\release\RustPowerToys
+.\build-release.ps1
 ```
 
 Los ejecutables generados quedan en:
-- `target\release\rust-powertoys.exe`
-- `installer\target\release\rust-powertoys-setup.exe`
+- `target\release\RustPowerToys\RustPowerToys.exe`
+- `target\release\RustPowerToys\RustPowerToys-setup.exe`
 
 ## Licencia
 
