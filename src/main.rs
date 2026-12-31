@@ -425,7 +425,12 @@ fn main() {
     caps_indicator::init_caps_indicator(hwnd, &initial_cfg);
     updater::check_for_updates_async(hwnd, true);
 
-    toggle_quick_access(hwnd);
+    let start_hidden = std::env::args()
+        .skip(1)
+        .any(|a| a.eq_ignore_ascii_case("--hidden") || a.eq_ignore_ascii_case("--autostart"));
+    if !start_hidden {
+        toggle_quick_access(hwnd);
+    }
 
     let mut msg = MSG::default();
     unsafe {

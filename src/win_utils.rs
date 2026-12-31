@@ -836,7 +836,7 @@ pub fn set_autostart_enabled(enabled: bool) {
         {
             if enabled {
                 if let Ok(exe_path) = std::env::current_exe() {
-                    let quoted = format!("\"{}\"", exe_path.display());
+                    let quoted = format!("\"{}\" --hidden", exe_path.display());
                     let wide_val = to_wide(&quoted);
                     let bytes = std::slice::from_raw_parts(
                         wide_val.as_ptr() as *const u8,

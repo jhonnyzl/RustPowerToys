@@ -96,7 +96,7 @@ fn set_autostart_reg(enabled: bool, exe_path: &PathBuf) {
         let mut hkey = HKEY::default();
         if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), 0, KEY_SET_VALUE, &mut hkey).is_ok() {
             if enabled {
-                let quoted = format!("\"{}\"", exe_path.display());
+                let quoted = format!("\"{}\" --hidden", exe_path.display());
                 let w = to_wide(&quoted);
                 let bytes = std::slice::from_raw_parts(w.as_ptr() as *const u8, w.len() * 2);
                 let _ = RegSetValueExW(hkey, PCWSTR(val_name.as_ptr()), 0, REG_SZ, Some(bytes));
