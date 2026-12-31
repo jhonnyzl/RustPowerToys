@@ -21,29 +21,29 @@ Funciones de **Microsoft PowerToys** reescritas en **Rust** nativo para Windows 
 ### Acceso rápido y Bandeja del sistema
 
 <p align="center">
-  <img src="assets/screenshots/quick_access.png" alt="Acceso rápido" width="460" />
+  <img src="assets/screenshots/quick_access_v070.png" alt="Acceso rápido" width="460" />
   &nbsp;&nbsp;
-  <img src="assets/screenshots/tray_menu_v020.png" alt="Menú de bandeja del sistema" width="280" />
+  <img src="assets/screenshots/tray_menu_v070.png" alt="Menú de bandeja del sistema" width="280" />
 </p>
 
 ### FancyZones (Editor por monitor y zonas flotantes)
 
 <p align="center">
-  <img src="assets/screenshots/fancyzones.png" alt="Editor de FancyZones" width="820" />
+  <img src="assets/screenshots/fancyzones_v070.png" alt="Editor de FancyZones" width="820" />
 </p>
 
 ### Always on Top y CapsLock Indicator
 
 <p align="center">
-  <img src="assets/screenshots/always_on_top.png" alt="Always on Top" width="400" />
+  <img src="assets/screenshots/always_on_top_v070.png" alt="Always on Top" width="400" />
   &nbsp;&nbsp;
-  <img src="assets/screenshots/caps_indicator.png" alt="CapsLock Indicator" width="400" />
+  <img src="assets/screenshots/caps_indicator_v070.png" alt="CapsLock Indicator" width="400" />
 </p>
 
 ### Administrador de teclado (Remapeos, Macros y Tester)
 
 <p align="center">
-  <img src="assets/screenshots/keyboard_manager.png" alt="Administrador de teclado" width="760" />
+  <img src="assets/screenshots/keyboard_manager_v070.png" alt="Administrador de teclado" width="760" />
 </p>
 
 ## Instalación
