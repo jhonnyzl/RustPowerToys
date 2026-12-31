@@ -628,15 +628,17 @@ fn draw_checkbox(
     hov: bool,
     font: windows::Win32::Graphics::Gdi::HFONT,
 ) {
-    let bg = if checked { (0, 120, 212) } else if hov { (68, 68, 78) } else { (52, 52, 60) };
+    let t = crate::theme::current();
+    let ac = t.accent;
+    let bg = if checked { (ac[0], ac[1], ac[2]) } else if hov { (t.surface_hover[0], t.surface_hover[1], t.surface_hover[2]) } else { (t.surface[0], t.surface[1], t.surface[2]) };
     surf.fill_rounded_rect(x, y + 4, 18, 18, 4, 255, bg.0, bg.1, bg.2);
     if !checked {
-        surf.draw_rounded_rect_outline(x, y + 4, 18, 18, 4, 140, 120, 125, 138);
+        surf.draw_rounded_rect_outline(x, y + 4, 18, 18, 4, 140, t.toggle_off_border[0], t.toggle_off_border[1], t.toggle_off_border[2]);
     } else {
-        surf.draw_text("✓", x, y + 4, 18, 18, font, 255, 255, 255, (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
+        surf.draw_text("✓", x, y + 4, 18, 18, font, t.accent_text_on[0], t.accent_text_on[1], t.accent_text_on[2], (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
     }
     if !label.is_empty() {
-        surf.draw_text(label, x + 26, y, 250, 26, font, 240, 240, 246, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+        surf.draw_text(label, x + 26, y, 250, 26, font, t.text[0], t.text[1], t.text[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
     }
 }
 
@@ -651,13 +653,14 @@ fn render_settings() {
         let font_sub = create_ui_font(13, false, false);
         let font_prev = create_ui_font(st.cfg.font_size.clamp(12, 26), false, true);
 
+        let t = crate::theme::current();
         surf.clear(0);
-        surf.fill_rounded_rect(0, 0, SET_W, SET_H, 12, 248, 30, 30, 35);
-        surf.draw_rounded_rect_outline(0, 0, SET_W, SET_H, 12, 165, 95, 95, 108);
+        surf.fill_rounded_rect(0, 0, SET_W, SET_H, 12, 248, t.bg[0], t.bg[1], t.bg[2]);
+        surf.draw_rounded_rect_outline(0, 0, SET_W, SET_H, 12, 165, t.border[0], t.border[1], t.border[2]);
 
-        // Header
+        // Header (icono con color propio de la app)
         surf.fill_rounded_rect(20, 16, 14, 14, 4, 255, 40, 180, 99);
-        surf.draw_text("CapsLock Indicator", 42, 10, 260, 28, font_title, 245, 245, 250, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+        surf.draw_text("CapsLock Indicator", 42, 10, 260, 28, font_title, t.text[0], t.text[1], t.text[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
 
         if st.hovered == CapsHit::CloseBtn {
             surf.fill_rounded_rect(SET_W - 44, 10, 34, 28, 6, 255, 196, 43, 43);
@@ -671,43 +674,46 @@ fn render_settings() {
                 || (i == 1 && st.tab == CapsTab::Appearance)
                 || (i == 2 && st.tab == CapsTab::Texts);
             let hov = st.hovered == CapsHit::Tab(i);
-            let (r, g, b_c) = if active { (0, 120, 212) } else if hov { (64, 64, 74) } else { (44, 44, 52) };
+            let ac = t.accent;
+            let (r, g, b_c) = if active { (ac[0], ac[1], ac[2]) } else if hov { (t.surface_hover[0], t.surface_hover[1], t.surface_hover[2]) } else { (t.surface[0], t.surface[1], t.surface[2]) };
             surf.fill_rounded_rect(tx, 52, 120, 32, 7, 255, r, g, b_c);
-            surf.draw_text(label, tx, 52, 120, 32, font_btn, 245, 245, 250, (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
+            let tf = if active { t.accent_text_on } else { t.text };
+            surf.draw_text(label, tx, 52, 120, 32, font_btn, tf[0], tf[1], tf[2], (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
         }
 
         // Global enable switch
         surf.draw_text("Activo:", SET_W - 140, 52, 54, 32, font_sub, 200, 205, 216, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
         let on = st.cfg.enabled;
-        surf.fill_rounded_rect(SET_W - 82, 57, 48, 22, 11, 255, if on { 0 } else { 68 }, if on { 120 } else { 68 }, if on { 212 } else { 78 });
+        let ac_sw = t.accent;
+        surf.fill_rounded_rect(SET_W - 82, 57, 48, 22, 11, 255, if on { ac_sw[0] } else { t.toggle_off_bg[0] }, if on { ac_sw[1] } else { t.toggle_off_bg[1] }, if on { ac_sw[2] } else { t.toggle_off_bg[2] });
         surf.fill_circle(if on { SET_W - 46 } else { SET_W - 70 }, 68, 8, 255, 248, 248, 252);
 
         match st.tab {
             CapsTab::General => {
                 // Card 1: Notify on change
-                surf.fill_rounded_rect(20, 100, SET_W - 40, 134, 8, 255, 40, 40, 47);
-                surf.draw_text("Mostrar notificaciones cuando cambie...", 36, 110, 340, 22, font_btn, 180, 215, 255, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                surf.fill_rounded_rect(20, 100, SET_W - 40, 134, 8, 255, t.row_bg[0], t.row_bg[1], t.row_bg[2]);
+                surf.draw_text("Mostrar notificaciones cuando cambie...", 36, 110, 340, 22, font_btn, t.accent[0], t.accent[1], t.accent[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
                 draw_checkbox(&mut surf, 36, 140, "Mayúsculas (Caps Lock)", st.cfg.notify_caps, st.hovered == CapsHit::ToggleNotifyCaps, font_sub);
                 draw_checkbox(&mut surf, 36, 170, "Números (Num Lock)", st.cfg.notify_num, st.hovered == CapsHit::ToggleNotifyNum, font_sub);
                 draw_checkbox(&mut surf, 36, 200, "Bloq. Despl (Scroll Lock)", st.cfg.notify_scroll, st.hovered == CapsHit::ToggleNotifyScroll, font_sub);
 
                 // Card 2: Persistent overlay
-                surf.fill_rounded_rect(20, 246, SET_W - 40, 130, 8, 255, 40, 40, 47);
-                surf.draw_text("Mostrar superposición persistente cuando...", 36, 256, 360, 22, font_btn, 180, 215, 255, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
-                surf.draw_text("Mayúsculas (Caps Lock):", 36, 288, 196, 24, font_sub, 225, 228, 236, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                surf.fill_rounded_rect(20, 246, SET_W - 40, 130, 8, 255, t.row_bg[0], t.row_bg[1], t.row_bg[2]);
+                surf.draw_text("Mostrar superposición persistente cuando...", 36, 256, 360, 22, font_btn, t.accent[0], t.accent[1], t.accent[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                surf.draw_text("Mayúsculas (Caps Lock):", 36, 288, 196, 24, font_sub, t.text_secondary[0], t.text_secondary[1], t.text_secondary[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
                 draw_checkbox(&mut surf, 256, 286, "Off", st.cfg.persist_caps_off, st.hovered == CapsHit::PersistCapsOff, font_sub);
                 draw_checkbox(&mut surf, 346, 286, "On", st.cfg.persist_caps_on, st.hovered == CapsHit::PersistCapsOn, font_sub);
 
-                surf.draw_text("Números (Num Lock):", 36, 316, 196, 24, font_sub, 225, 228, 236, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                surf.draw_text("Números (Num Lock):", 36, 316, 196, 24, font_sub, t.text_secondary[0], t.text_secondary[1], t.text_secondary[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
                 draw_checkbox(&mut surf, 256, 314, "Off", st.cfg.persist_num_off, st.hovered == CapsHit::PersistNumOff, font_sub);
                 draw_checkbox(&mut surf, 346, 314, "On", st.cfg.persist_num_on, st.hovered == CapsHit::PersistNumOn, font_sub);
 
-                surf.draw_text("Bloq. Despl (Scroll Lock):", 36, 344, 196, 24, font_sub, 225, 228, 236, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                surf.draw_text("Bloq. Despl (Scroll Lock):", 36, 344, 196, 24, font_sub, t.text_secondary[0], t.text_secondary[1], t.text_secondary[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
                 draw_checkbox(&mut surf, 256, 342, "Off", st.cfg.persist_scroll_off, st.hovered == CapsHit::PersistScrollOff, font_sub);
                 draw_checkbox(&mut surf, 346, 342, "On", st.cfg.persist_scroll_on, st.hovered == CapsHit::PersistScrollOn, font_sub);
 
                 // Card 3: Fade animation toggle
-                surf.fill_rounded_rect(20, 388, SET_W - 40, 44, 8, 255, 40, 40, 47);
+                surf.fill_rounded_rect(20, 388, SET_W - 40, 44, 8, 255, t.row_bg[0], t.row_bg[1], t.row_bg[2]);
                 draw_checkbox(&mut surf, 36, 397, "Efecto Fade-in / Fade-out al entrar y salir", st.cfg.fade_enabled, st.hovered == CapsHit::ToggleFade, font_btn);
 
                 // Test buttons
@@ -723,14 +729,14 @@ fn render_settings() {
             }
             CapsTab::Appearance => {
                 // Left column: 6 steppers + 3x3 grid
-                surf.fill_rounded_rect(20, 100, 266, 232, 8, 255, 40, 40, 47);
+                surf.fill_rounded_rect(20, 100, 266, 232, 8, 255, t.row_bg[0], t.row_bg[1], t.row_bg[2]);
                 let draw_stepper = |surf: &mut AlphaSurface, y: i32, lbl: &str, val: &str, hm: bool, hp: bool| {
                     surf.draw_text(lbl, 34, y, 96, 28, font_sub, 220, 224, 232, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
                     surf.fill_rounded_rect(136, y + 1, 26, 26, 5, 255, if hm { 72 } else { 54 }, if hm { 72 } else { 54 }, if hm { 84 } else { 64 });
-                    surf.draw_text("-", 136, y + 1, 26, 26, font_btn, 245, 245, 250, (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
-                    surf.draw_text(val, 162, y, 74, 28, font_sub, 245, 245, 250, (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
+                    surf.draw_text("-", 136, y + 1, 26, 26, font_btn, t.text[0], t.text[1], t.text[2], (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
+                    surf.draw_text(val, 162, y, 74, 28, font_sub, t.text[0], t.text[1], t.text[2], (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
                     surf.fill_rounded_rect(238, y + 1, 26, 26, 5, 255, if hp { 72 } else { 54 }, if hp { 72 } else { 54 }, if hp { 84 } else { 64 });
-                    surf.draw_text("+", 238, y + 1, 26, 26, font_btn, 245, 245, 250, (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
+                    surf.draw_text("+", 238, y + 1, 26, 26, font_btn, t.text[0], t.text[1], t.text[2], (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
                 };
                 draw_stepper(&mut surf, 112, "Duración", &format!("{} ms", st.cfg.duration_ms), st.hovered == CapsHit::DurMinus, st.hovered == CapsHit::DurPlus);
                 draw_stepper(&mut surf, 148, "Opacidad", &format!("{}%", st.cfg.opacity), st.hovered == CapsHit::OpMinus, st.hovered == CapsHit::OpPlus);
@@ -740,8 +746,8 @@ fn render_settings() {
                 draw_stepper(&mut surf, 292, "Texto", &format!("{} px", st.cfg.font_size), st.hovered == CapsHit::FontMinus, st.hovered == CapsHit::FontPlus);
 
                 // 3x3 position grid
-                surf.fill_rounded_rect(20, 344, 266, 138, 8, 255, 40, 40, 47);
-                surf.draw_text("Posición en pantalla", 34, 352, 220, 22, font_btn, 180, 215, 255, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                surf.fill_rounded_rect(20, 344, 266, 138, 8, 255, t.row_bg[0], t.row_bg[1], t.row_bg[2]);
+                surf.draw_text("Posición en pantalla", 34, 352, 220, 22, font_btn, t.accent[0], t.accent[1], t.accent[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
                 for pos in 0u8..9u8 {
                     let col = (pos % 3) as i32;
                     let row = (pos / 3) as i32;
@@ -749,14 +755,15 @@ fn render_settings() {
                     let py = 380 + row * 32;
                     let is_sel = st.cfg.position == pos;
                     let is_h = st.hovered == CapsHit::Pos(pos);
-                    let (r, g, bc) = if is_sel { (0, 120, 212) } else if is_h { (66, 70, 82) } else { (52, 54, 62) };
+                    let ac_p = crate::theme::current();
+                    let (r, g, bc) = if is_sel { (ac_p.accent[0], ac_p.accent[1], ac_p.accent[2]) } else if is_h { (66, 70, 82) } else { (52, 54, 62) };
                     surf.fill_rounded_rect(px, py, 70, 24, 5, 255, r, g, bc);
-                    surf.draw_rounded_rect_outline(px, py, 70, 24, 5, if is_sel { 220 } else { 90 }, if is_sel { 130 } else { 110 }, if is_sel { 205 } else { 115 }, if is_sel { 255 } else { 125 });
+                    surf.draw_rounded_rect_outline(px, py, 70, 24, 5, if is_sel { 220 } else { 90 }, if is_sel { ac_p.accent_border[0] } else { 110 }, if is_sel { ac_p.accent_border[1] } else { 115 }, if is_sel { ac_p.accent_border[2] } else { 125 });
                 }
 
                 // Right column: 6 selectable color slots + RGB Picker + live preview
-                surf.fill_rounded_rect(300, 100, 280, 152, 8, 255, 40, 40, 47);
-                surf.draw_text("Selecciona un color para editar (RGB)", 314, 108, 252, 22, font_btn, 180, 215, 255, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                surf.fill_rounded_rect(300, 100, 280, 152, 8, 255, t.row_bg[0], t.row_bg[1], t.row_bg[2]);
+                surf.draw_text("Selecciona un color para editar (RGB)", 314, 108, 252, 22, font_btn, t.accent[0], t.accent[1], t.accent[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
                 let slot_labels = [
                     ("Fondo ON", st.cfg.bg_on),
                     ("Fondo OFF", st.cfg.bg_off),
@@ -774,16 +781,16 @@ fn render_settings() {
                     surf.draw_rounded_rect_outline(cx, cy, 124, 30, 5, if is_sel { 235 } else { 80 }, if is_sel { 0 } else { 110 }, if is_sel { 145 } else { 115 }, if is_sel { 255 } else { 125 });
                     surf.fill_rounded_rect(cx + 6, cy + 6, 22, 18, 3, 255, col[0], col[1], col[2]);
                     surf.draw_rounded_rect_outline(cx + 6, cy + 6, 22, 18, 3, 180, 230, 230, 235);
-                    surf.draw_text(lbl, cx + 34, cy, 86, 30, font_sub, 240, 240, 246, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                    surf.draw_text(lbl, cx + 34, cy, 86, 30, font_sub, t.text[0], t.text[1], t.text[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
                 }
 
                 // Embedded RGB Slider Picker
                 let active_col = get_color_slot(&st.cfg, st.active_color_slot);
-                surf.fill_rounded_rect(300, 262, 280, 146, 8, 255, 40, 40, 47);
+                surf.fill_rounded_rect(300, 262, 280, 146, 8, 255, t.row_bg[0], t.row_bg[1], t.row_bg[2]);
                 surf.fill_rounded_rect(314, 272, 26, 22, 4, 255, active_col[0], active_col[1], active_col[2]);
                 surf.draw_rounded_rect_outline(314, 272, 26, 22, 4, 190, 230, 230, 240);
                 let hex = format!("#{:02X}{:02X}{:02X}   ({}, {}, {})", active_col[0], active_col[1], active_col[2], active_col[0], active_col[1], active_col[2]);
-                surf.draw_text(&hex, 348, 270, 220, 26, font_btn, 245, 245, 250, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                surf.draw_text(&hex, 348, 270, 220, 26, font_btn, t.text[0], t.text[1], t.text[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
 
                 let chan_meta = [
                     ("R", active_col[0], [235u8, 70, 70]),
@@ -801,7 +808,7 @@ fn render_settings() {
                     let knob_x = SLIDER_X + fill_w;
                     surf.fill_circle(knob_x, sy + 11, 8, 255, 248, 248, 252);
                     surf.fill_circle(knob_x, sy + 11, 4, 255, tint[0], tint[1], tint[2]);
-                    surf.draw_text(&format!("{}", val), SLIDER_X + SLIDER_W + 10, sy, 34, 22, font_sub, 225, 228, 236, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                    surf.draw_text(&format!("{}", val), SLIDER_X + SLIDER_W + 10, sy, 34, 22, font_sub, t.text_secondary[0], t.text_secondary[1], t.text_secondary[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
                 }
 
                 // Live Preview Strip
@@ -817,8 +824,8 @@ fn render_settings() {
                 surf.draw_text(p_txt, 300 + thick + 6, 420 + thick, 280 - (thick + 6) * 2, 62 - thick * 2, font_prev, p_fg[0], p_fg[1], p_fg[2], (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
             }
             CapsTab::Texts => {
-                surf.fill_rounded_rect(20, 100, SET_W - 40, 382, 8, 255, 40, 40, 47);
-                surf.draw_text("Flechas ◄►, Inicio/Fin, Supr y Ctrl+A disponibles al editar:", 36, 114, 530, 24, font_btn, 180, 215, 255, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                surf.fill_rounded_rect(20, 100, SET_W - 40, 382, 8, 255, t.row_bg[0], t.row_bg[1], t.row_bg[2]);
+                surf.draw_text("Flechas ◄►, Inicio/Fin, Supr y Ctrl+A disponibles al editar:", 36, 114, 530, 24, font_btn, t.accent[0], t.accent[1], t.accent[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
 
                 let rows = [
                     ("Mayúsculas ON:", st.cfg.text_caps_on.as_str()),
@@ -832,7 +839,7 @@ fn render_settings() {
                     let ry = 152 + i as i32 * 52;
                     let editing = st.editing_text == Some(i);
                     let hov = st.hovered == CapsHit::TextField(i);
-                    surf.draw_text(lbl, 36, ry, 145, 36, font_sub, 225, 228, 236, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                    surf.draw_text(lbl, 36, ry, 145, 36, font_sub, t.text_secondary[0], t.text_secondary[1], t.text_secondary[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
                     surf.fill_rounded_rect(188, ry, 376, 36, 6, 255, if editing { 44 } else if hov { 52 } else { 32 }, if editing { 56 } else if hov { 54 } else { 34 }, if editing { 78 } else if hov { 64 } else { 40 });
                     if editing && st.text_select_all && !val.is_empty() {
                         surf.fill_rounded_rect(194, ry + 5, 364, 26, 4, 255, 0, 102, 184);
@@ -849,7 +856,7 @@ fn render_settings() {
                     } else {
                         val.to_string()
                     };
-                    surf.draw_text(&shown, 200, ry, 352, 36, font_btn, 248, 248, 252, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+                    surf.draw_text(&shown, 200, ry, 352, 36, font_btn, t.text[0], t.text[1], t.text[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
                 }
             }
         }
@@ -857,9 +864,11 @@ fn render_settings() {
         // Save button
         let save_hov = st.hovered == CapsHit::SaveBtn;
         let saved = st.saved_ticks > 0;
-        let (sr, sg, sb) = if saved { (34, 138, 72) } else if save_hov { (22, 142, 235) } else { (0, 120, 212) };
+        let ac_sv = crate::theme::current();
+        let (sr, sg, sb) = if saved { (34, 138, 72) } else if save_hov { (ac_sv.accent_hover[0], ac_sv.accent_hover[1], ac_sv.accent_hover[2]) } else { (ac_sv.accent[0], ac_sv.accent[1], ac_sv.accent[2]) };
+        let save_fg = if saved { [255, 255, 255] } else { ac_sv.accent_text_on };
         surf.fill_rounded_rect(SET_W - 210, SET_H - 54, 190, 36, 7, 255, sr, sg, sb);
-        surf.draw_text(if saved { "¡Guardado! ✓" } else { "Aplicar y guardar" }, SET_W - 210, SET_H - 54, 190, 36, font_btn, 255, 255, 255, (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
+        surf.draw_text(if saved { "¡Guardado! ✓" } else { "Aplicar y guardar" }, SET_W - 210, SET_H - 54, 190, 36, font_btn, save_fg[0], save_fg[1], save_fg[2], (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
         surf.draw_text("Atajo: Ctrl+Shift+L", 22, SET_H - 54, 220, 36, font_sub, 165, 170, 182, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
 
         unsafe {

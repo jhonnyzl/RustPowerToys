@@ -351,9 +351,10 @@ fn render_update_dialog() {
         let Some(st) = b.as_ref() else { return };
         let Some(mut surf) = AlphaSurface::new(DLG_W, DLG_H) else { return };
 
+        let th = crate::theme::current();
         surf.clear(0);
-        surf.fill_rounded_rect(0, 0, DLG_W, DLG_H, 12, 248, 28, 30, 36);
-        surf.draw_rounded_rect_outline(0, 0, DLG_W, DLG_H, 12, 185, 92, 96, 110);
+        surf.fill_rounded_rect(0, 0, DLG_W, DLG_H, 12, 248, th.bg[0], th.bg[1], th.bg[2]);
+        surf.draw_rounded_rect_outline(0, 0, DLG_W, DLG_H, 12, 185, th.border[0], th.border[1], th.border[2]);
 
         let f_title = create_ui_font(16, true, false);
         let f_body = create_ui_font(14, false, false);
@@ -366,7 +367,7 @@ fn render_update_dialog() {
             CheckOutcome::Failed(_) => (220u8, 76u8, 76u8),
         };
         surf.fill_rounded_rect(18, 16, 12, 12, 3, 255, accent_r, accent_g, accent_b);
-        surf.draw_text("Actualizaciones de RustPowerToys", 38, 10, 360, 26, f_title, 245, 245, 250, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+        surf.draw_text("Actualizaciones de RustPowerToys", 38, 10, 360, 26, f_title, th.text[0], th.text[1], th.text[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
 
         if st.hovered == DlgHit::Close {
             surf.fill_rounded_rect(st.close_rect.left, st.close_rect.top, 32, 28, 6, 255, 196, 43, 43);
@@ -410,29 +411,36 @@ fn render_update_dialog() {
             ),
         };
 
-        surf.draw_text(&headline, 24, 54, DLG_W - 48, 28, f_title, 250, 250, 255, (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
-        surf.fill_rounded_rect(22, 92, DLG_W - 44, 112, 8, 255, 36, 38, 46);
-        surf.draw_text(&detail, 34, 102, DLG_W - 68, 92, f_body, 205, 212, 224, (DT_LEFT | DT_WORDBREAK).0);
+        surf.draw_text(&headline, 24, 54, DLG_W - 48, 28, f_title, th.text[0], th.text[1], th.text[2], (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0);
+        surf.fill_rounded_rect(22, 92, DLG_W - 44, 112, 8, 255, th.row_bg[0], th.row_bg[1], th.row_bg[2]);
+        surf.draw_text(&detail, 34, 102, DLG_W - 68, 92, f_body, th.text_secondary[0], th.text_secondary[1], th.text_secondary[2], (DT_LEFT | DT_WORDBREAK).0);
 
         if show_secondary {
             let sr = st.secondary_rect;
             let sh = st.hovered == DlgHit::Secondary;
-            surf.fill_rounded_rect(sr.left, sr.top, sr.right - sr.left, sr.bottom - sr.top, 7, 255, if sh { 66 } else { 50 }, if sh { 68 } else { 52 }, if sh { 80 } else { 62 });
-            surf.draw_text(secondary_lbl, sr.left, sr.top, sr.right - sr.left, sr.bottom - sr.top, f_btn, 238, 238, 245, (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
+            let sbg = if sh { th.surface_hover } else { th.surface };
+            surf.fill_rounded_rect(sr.left, sr.top, sr.right - sr.left, sr.bottom - sr.top, 7, 255, sbg[0], sbg[1], sbg[2]);
+            surf.draw_text(secondary_lbl, sr.left, sr.top, sr.right - sr.left, sr.bottom - sr.top, f_btn, th.text[0], th.text[1], th.text[2], (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
         }
 
         let pr = st.primary_rect;
         let ph = st.hovered == DlgHit::Primary;
+        let ac = crate::theme::current();
         let (pr_r, pr_g, pr_b) = match &st.outcome {
             CheckOutcome::UpdateAvailable(_) => {
                 if ph { (52, 200, 114) } else { (34, 158, 86) }
             }
             _ => {
-                if ph { (26, 142, 238) } else { (0, 120, 212) }
+                if ph { (ac.accent_hover[0], ac.accent_hover[1], ac.accent_hover[2]) } else { (ac.accent[0], ac.accent[1], ac.accent[2]) }
             }
         };
+        let pr_fg = if matches!(&st.outcome, CheckOutcome::UpdateAvailable(_)) {
+            [255, 255, 255]
+        } else {
+            ac.accent_text_on
+        };
         surf.fill_rounded_rect(pr.left, pr.top, pr.right - pr.left, pr.bottom - pr.top, 7, 255, pr_r, pr_g, pr_b);
-        surf.draw_text(primary_lbl, pr.left, pr.top, pr.right - pr.left, pr.bottom - pr.top, f_btn, 255, 255, 255, (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
+        surf.draw_text(primary_lbl, pr.left, pr.top, pr.right - pr.left, pr.bottom - pr.top, f_btn, pr_fg[0], pr_fg[1], pr_fg[2], (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0);
 
         unsafe {
             let _ = DeleteObject(f_title);

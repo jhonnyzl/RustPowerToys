@@ -274,13 +274,13 @@ fn render_border(border_hwnd: HWND, rc: &RECT, cfg: &AppConfig) {
     }
     let Some(mut surf) = AlphaSurface::new(w, h) else { return };
     surf.clear(0);
-    let [r, g, b] = cfg.aot_border_color;
+    let [r, g, b] = if cfg.aot_use_accent {
+        crate::theme::windows_system_accent_rgb()
+    } else {
+        cfg.aot_border_color
+    };
     let alpha = ((cfg.aot_border_opacity.clamp(20, 100) as u32 * 255) / 100) as u8;
-    for i in 0..thick {
-        let a = if i == 0 { (alpha as u16 * 3 / 4) as u8 } else { alpha };
-        let rad = (8 + (thick - i)).max(4);
-        surf.draw_rounded_rect_outline(i, i, w - i * 2, h - i * 2, rad, a, r, g, b);
-    }
+    surf.draw_rounded_rect_ring(0, 0, w, h, 8 + thick, thick, alpha, r, g, b);
     surf.present(border_hwnd, rc.left - pad, rc.top - pad);
 }
 
@@ -585,17 +585,17 @@ fn render_aot_ui() {
         let Some(st) = borrow.as_mut() else { return };
         let Some(mut surf) = AlphaSurface::new(AOT_W, AOT_H) else { return };
 
+        let th = crate::theme::current();
         surf.clear(0);
-        surf.fill_rounded_rect(0, 0, AOT_W, AOT_H, 12, 246, 30, 30, 34);
-        surf.fill_rounded_rect(1, 1, AOT_W - 2, 78, 11, 255, 24, 24, 28);
-        surf.fill_rect(1, 66, AOT_W - 2, 14, 255, 24, 24, 28);
-        surf.draw_rounded_rect_outline(0, 0, AOT_W, AOT_H, 12, 165, 95, 95, 105);
+        surf.fill_rounded_rect(0, 0, AOT_W, AOT_H, 12, 246, th.bg[0], th.bg[1], th.bg[2]);
+        surf.fill_rounded_rect(1, 1, AOT_W - 2, 78, 11, 255, th.header_bg[0], th.header_bg[1], th.header_bg[2]);
+        surf.fill_rect(1, 66, AOT_W - 2, 14, 255, th.header_bg[0], th.header_bg[1], th.header_bg[2]);
+        surf.draw_rounded_rect_outline(0, 0, AOT_W, AOT_H, 12, 165, th.border[0], th.border[1], th.border[2]);
 
         let font_title = create_ui_font(15, true, false);
         let font_btn = create_ui_font(13, false, true);
         let font_sub = create_ui_font(13, false, false);
-
-        surf.fill_rounded_rect(22, 14, 14, 14, 4, 255, 0, 168, 232);
+        surf.fill_rounded_rect(22, 14, 14, 14, 4, 255, th.accent[0], th.accent[1], th.accent[2]);
         surf.draw_text(
             "Siempre en primer plano (Always on Top)",
             44,
@@ -603,9 +603,9 @@ fn render_aot_ui() {
             340,
             28,
             font_title,
-            240,
-            240,
-            245,
+            th.text[0],
+            th.text[1],
+            th.text[2],
             (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
         );
         let hk_str = format_hotkey(st.config.aot_hotkey_mods, st.config.aot_hotkey_vk);
@@ -616,9 +616,9 @@ fn render_aot_ui() {
             AOT_W - 44,
             24,
             font_sub,
-            170,
-            175,
-            185,
+            th.text_secondary[0],
+            th.text_secondary[1],
+            th.text_secondary[2],
             (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
         );
 
@@ -640,7 +640,7 @@ fn render_aot_ui() {
         );
 
         // Row 0: Editable Activation Hotkey
-        surf.fill_rounded_rect(20, 90, AOT_W - 40, 42, 8, 255, 42, 42, 48);
+        surf.fill_rounded_rect(20, 90, AOT_W - 40, 42, 8, 255, th.row_bg[0], th.row_bg[1], th.row_bg[2]);
         surf.draw_text(
             "Acceso directo de activación",
             34,
@@ -648,9 +648,9 @@ fn render_aot_ui() {
             210,
             42,
             font_btn,
-            240,
-            240,
-            245,
+            th.text[0],
+            th.text[1],
+            th.text[2],
             (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
         );
         let hr = st.hotkey_rect;
@@ -663,9 +663,9 @@ fn render_aot_ui() {
             hr.bottom - hr.top,
             7,
             255,
-            if h_cap { 45 } else if h_hov { 68 } else { 54 },
-            if h_cap { 66 } else if h_hov { 68 } else { 54 },
-            if h_cap { 102 } else if h_hov { 78 } else { 62 },
+            if h_cap { th.accent_pill_bg[0] } else if h_hov { th.surface_hover[0] } else { th.surface[0] },
+            if h_cap { th.accent_pill_bg[1] } else if h_hov { th.surface_hover[1] } else { th.surface[1] },
+            if h_cap { th.accent_pill_bg[2] } else if h_hov { th.surface_hover[2] } else { th.surface[2] },
         );
         surf.draw_rounded_rect_outline(
             hr.left,
@@ -673,10 +673,10 @@ fn render_aot_ui() {
             hr.right - hr.left,
             hr.bottom - hr.top,
             7,
-            if h_cap || h_hov { 220 } else { 110 },
-            if h_cap { 80 } else { 130 },
-            if h_cap { 170 } else { 135 },
-            if h_cap { 255 } else { 145 },
+            if h_cap || h_hov { 220 } else { 150 },
+            if h_cap { th.accent_border[0] } else { th.border[0] },
+            if h_cap { th.accent_border[1] } else { th.border[1] },
+            if h_cap { th.accent_border[2] } else { th.border[2] },
         );
         let h_txt = if h_cap { format_live_mods(st.live_mods) } else { hk_str };
         surf.draw_text(
@@ -686,14 +686,14 @@ fn render_aot_ui() {
             hr.right - hr.left - 12,
             hr.bottom - hr.top,
             font_btn,
-            248,
-            248,
-            252,
+            th.text[0],
+            th.text[1],
+            th.text[2],
             (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
         );
 
         // Row 1: Show border toggle
-        surf.fill_rounded_rect(20, 142, AOT_W - 40, 42, 8, 255, 42, 42, 48);
+        surf.fill_rounded_rect(20, 142, AOT_W - 40, 42, 8, 255, th.row_bg[0], th.row_bg[1], th.row_bg[2]);
         surf.draw_text(
             "Mostrar borde alrededor de la ventana anclada",
             34,
@@ -701,9 +701,9 @@ fn render_aot_ui() {
             290,
             42,
             font_btn,
-            240,
-            240,
-            245,
+            th.text[0],
+            th.text[1],
+            th.text[2],
             (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
         );
         let tr = st.toggle_rect;
@@ -716,10 +716,11 @@ fn render_aot_ui() {
             tr.bottom - tr.top,
             7,
             255,
-            if on { if t_hov { 20 } else { 0 } } else if t_hov { 74 } else { 58 },
-            if on { if t_hov { 140 } else { 120 } } else if t_hov { 74 } else { 58 },
-            if on { if t_hov { 235 } else { 212 } } else if t_hov { 82 } else { 66 },
+            if on { if t_hov { th.accent_hover[0] } else { th.accent[0] } } else if t_hov { th.surface_hover[0] } else { th.toggle_off_bg[0] },
+            if on { if t_hov { th.accent_hover[1] } else { th.accent[1] } } else if t_hov { th.surface_hover[1] } else { th.toggle_off_bg[1] },
+            if on { if t_hov { th.accent_hover[2] } else { th.accent[2] } } else if t_hov { th.surface_hover[2] } else { th.toggle_off_bg[2] },
         );
+        let t_fg = if on { th.accent_text_on } else { th.text_secondary };
         surf.draw_text(
             if on { "Activado" } else { "Desactivado" },
             tr.left,
@@ -727,42 +728,69 @@ fn render_aot_ui() {
             tr.right - tr.left,
             tr.bottom - tr.top,
             font_btn,
-            255,
-            255,
-            255,
+            t_fg[0],
+            t_fg[1],
+            t_fg[2],
             (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
         );
 
-        // Row 2: Border color
-        surf.fill_rounded_rect(20, 194, AOT_W - 40, 48, 8, 255, 42, 42, 48);
+        // Row 2: Border color (index 0 = Windows Accent selectable, 1..=6 = fixed presets)
+        surf.fill_rounded_rect(20, 194, AOT_W - 40, 48, 8, 255, th.row_bg[0], th.row_bg[1], th.row_bg[2]);
         surf.draw_text(
             "Color del borde",
             34,
             194,
-            160,
+            145,
             48,
             font_btn,
-            240,
-            240,
-            245,
+            th.text[0],
+            th.text[1],
+            th.text[2],
             (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
         );
         st.color_rects.clear();
+        // Swatch 0: Acento de Windows seleccionable (siempre lee el color real de Windows)
+        {
+            let cx = 202;
+            let cy = 218;
+            let col = crate::theme::windows_system_accent_rgb();
+            let w_fg = crate::theme::contrast_text(col);
+            let is_sel = st.config.aot_use_accent;
+            let is_hov = st.hovered == AotHit::Color(0);
+            if is_sel || is_hov {
+                surf.fill_circle(cx, cy, 14, if is_sel { 225 } else { 140 }, 240, 240, 245);
+                surf.fill_circle(cx, cy, 12, 255, th.row_bg[0], th.row_bg[1], th.row_bg[2]);
+            }
+            surf.fill_circle(cx, cy, if is_hov { 11 } else { 10 }, 255, col[0], col[1], col[2]);
+            surf.draw_text(
+                "W",
+                cx - 10,
+                cy - 10,
+                20,
+                20,
+                font_sub,
+                w_fg[0],
+                w_fg[1],
+                w_fg[2],
+                (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
+            );
+            st.color_rects.push(RECT { left: cx - 14, top: cy - 14, right: cx + 14, bottom: cy + 14 });
+        }
         for (i, &col) in COLOR_PRESETS.iter().enumerate() {
             let cx = 236 + (i as i32) * 34;
             let cy = 218;
-            let is_sel = st.config.aot_border_color == col;
-            let is_hov = st.hovered == AotHit::Color(i);
+            let is_sel = !st.config.aot_use_accent && st.config.aot_border_color == col;
+            let is_hov = st.hovered == AotHit::Color(i + 1);
             if is_sel || is_hov {
                 surf.fill_circle(cx, cy, 14, if is_sel { 225 } else { 140 }, 240, 240, 245);
-                surf.fill_circle(cx, cy, 12, 255, 42, 42, 48);
+                surf.fill_circle(cx, cy, 12, 255, th.row_bg[0], th.row_bg[1], th.row_bg[2]);
             }
             surf.fill_circle(cx, cy, if is_hov { 11 } else { 10 }, 255, col[0], col[1], col[2]);
             st.color_rects.push(RECT { left: cx - 14, top: cy - 14, right: cx + 14, bottom: cy + 14 });
         }
 
         // Row 3: Opacity (%)
-        surf.fill_rounded_rect(20, 250, AOT_W - 40, 44, 8, 255, 42, 42, 48);
+        surf.fill_rounded_rect(20, 250, AOT_W - 40, 44, 8, 255, th.row_bg[0], th.row_bg[1], th.row_bg[2]);
         surf.draw_text(
             "Opacidad (%)",
             34,
@@ -770,16 +798,17 @@ fn render_aot_ui() {
             140,
             44,
             font_btn,
-            240,
-            240,
-            245,
+            th.text[0],
+            th.text[1],
+            th.text[2],
             (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
         );
         // Progress bar
         let bar_w = 120;
         let op_fill = (bar_w * st.config.aot_border_opacity as i32) / 100;
-        surf.fill_rounded_rect(180, 269, bar_w, 6, 3, 255, 65, 65, 75);
-        surf.fill_rounded_rect(180, 269, op_fill.max(6), 6, 3, 255, 0, 145, 255);
+        surf.fill_rounded_rect(180, 269, bar_w, 6, 3, 255, th.border[0], th.border[1], th.border[2]);
+        let ac = th.accent;
+        surf.fill_rounded_rect(180, 269, op_fill.max(6), 6, 3, 255, ac[0], ac[1], ac[2]);
 
         let draw_step_btn = |surf: &mut AlphaSurface, rc: RECT, txt: &str, hov: bool| {
             surf.fill_rounded_rect(
@@ -789,9 +818,9 @@ fn render_aot_ui() {
                 rc.bottom - rc.top,
                 6,
                 255,
-                if hov { 72 } else { 56 },
-                if hov { 72 } else { 56 },
-                if hov { 82 } else { 64 },
+                if hov { th.surface_hover[0] } else { th.surface[0] },
+                if hov { th.surface_hover[1] } else { th.surface[1] },
+                if hov { th.surface_hover[2] } else { th.surface[2] },
             );
             surf.draw_text(
                 txt,
@@ -800,9 +829,9 @@ fn render_aot_ui() {
                 rc.right - rc.left,
                 rc.bottom - rc.top,
                 font_btn,
-                245,
-                245,
-                250,
+                th.text[0],
+                th.text[1],
+                th.text[2],
                 (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
             );
         };
@@ -815,15 +844,15 @@ fn render_aot_ui() {
             st.op_plus_rect.left - st.op_minus_rect.right,
             28,
             font_btn,
-            240,
-            240,
-            245,
+            th.text[0],
+            th.text[1],
+            th.text[2],
             (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
         );
         draw_step_btn(&mut surf, st.op_plus_rect, "+", st.hovered == AotHit::OpPlus);
 
         // Row 4: Thickness (px)
-        surf.fill_rounded_rect(20, 302, AOT_W - 40, 44, 8, 255, 42, 42, 48);
+        surf.fill_rounded_rect(20, 302, AOT_W - 40, 44, 8, 255, th.row_bg[0], th.row_bg[1], th.row_bg[2]);
         surf.draw_text(
             "Grosor (px)",
             34,
@@ -831,14 +860,14 @@ fn render_aot_ui() {
             140,
             44,
             font_btn,
-            240,
-            240,
-            245,
+            th.text[0],
+            th.text[1],
+            th.text[2],
             (DT_LEFT | DT_VCENTER | DT_SINGLELINE).0,
         );
         let th_fill = (bar_w * st.config.aot_border_thickness) / 10;
-        surf.fill_rounded_rect(180, 321, bar_w, 6, 3, 255, 65, 65, 75);
-        surf.fill_rounded_rect(180, 321, th_fill.max(8), 6, 3, 255, 0, 145, 255);
+        surf.fill_rounded_rect(180, 321, bar_w, 6, 3, 255, th.border[0], th.border[1], th.border[2]);
+        surf.fill_rounded_rect(180, 321, th_fill.max(8), 6, 3, 255, ac[0], ac[1], ac[2]);
 
         draw_step_btn(&mut surf, st.thick_minus_rect, "-", st.hovered == AotHit::ThickMinus);
         surf.draw_text(
@@ -848,9 +877,9 @@ fn render_aot_ui() {
             st.thick_plus_rect.left - st.thick_minus_rect.right,
             28,
             font_btn,
-            240,
-            240,
-            245,
+            th.text[0],
+            th.text[1],
+            th.text[2],
             (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
         );
         draw_step_btn(&mut surf, st.thick_plus_rect, "+", st.hovered == AotHit::ThickPlus);
@@ -865,9 +894,9 @@ fn render_aot_ui() {
             sr.bottom - sr.top,
             7,
             255,
-            if save_hov { 20 } else { 0 },
-            if save_hov { 142 } else { 120 },
-            if save_hov { 235 } else { 212 },
+            if save_hov { th.accent_hover[0] } else { th.accent[0] },
+            if save_hov { th.accent_hover[1] } else { th.accent[1] },
+            if save_hov { th.accent_hover[2] } else { th.accent[2] },
         );
         surf.draw_text(
             "Guardar y cerrar",
@@ -876,9 +905,9 @@ fn render_aot_ui() {
             sr.right - sr.left,
             sr.bottom - sr.top,
             font_btn,
-            255,
-            255,
-            255,
+            th.accent_text_on[0],
+            th.accent_text_on[1],
+            th.accent_text_on[2],
             (DT_CENTER | DT_VCENTER | DT_SINGLELINE).0,
         );
 
@@ -1017,7 +1046,11 @@ unsafe extern "system" fn aot_ui_wnd_proc(
                         update_aot_config(&st.config);
                     }
                     AotHit::Color(i) => {
-                        if let Some(&col) = COLOR_PRESETS.get(i) {
+                        if i == 0 {
+                            st.config.aot_use_accent = true;
+                            update_aot_config(&st.config);
+                        } else if let Some(&col) = COLOR_PRESETS.get(i - 1) {
+                            st.config.aot_use_accent = false;
                             st.config.aot_border_color = col;
                             update_aot_config(&st.config);
                         }

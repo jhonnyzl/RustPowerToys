@@ -8,6 +8,7 @@ mod fancyzones;
 mod keyboard_manager;
 mod quick_access;
 mod screen_ruler;
+mod theme;
 mod tray_menu;
 mod updater;
 mod win_utils;
@@ -61,6 +62,7 @@ const CMD_ALWAYS_ON_TOP: usize = 1005;
 const CMD_KEYBOARD_MANAGER: usize = 1006;
 const CMD_CAPS_INDICATOR: usize = 1009;
 const CMD_CHECK_UPDATES: usize = 1010;
+const CMD_WIN_ACCENT: usize = 1011;
 const CMD_AUTOSTART: usize = 1007;
 const CMD_EXIT: usize = 1008;
 
@@ -103,10 +105,16 @@ fn remove_tray_icon(hwnd: HWND) {
 }
 
 fn show_tray_menu(hwnd: HWND) {
-    let is_autostart = APP_CONFIG.with(|c| c.borrow().start_with_windows);
+    // Recarga desde disco: Acceso rápido puede haber cambiado tema/acento y la copia
+    // en APP_CONFIG quedaría desincronizada.
+    let fresh = AppConfig::load();
+    theme::sync_from_config(&fresh);
+    APP_CONFIG.with(|c| *c.borrow_mut() = fresh.clone());
+    let (is_autostart, use_accent) = (fresh.start_with_windows, fresh.use_windows_accent);
     tray_menu::show_fluent_tray_menu(
         hwnd,
         is_autostart,
+        use_accent,
         CMD_QUICK_ACCESS,
         CMD_COLOR_PICKER,
         CMD_FANCYZONES,
@@ -115,6 +123,7 @@ fn show_tray_menu(hwnd: HWND) {
         CMD_KEYBOARD_MANAGER,
         CMD_CAPS_INDICATOR,
         CMD_CHECK_UPDATES,
+        CMD_WIN_ACCENT,
         CMD_AUTOSTART,
         CMD_EXIT,
     );
@@ -238,6 +247,12 @@ unsafe extern "system" fn main_wnd_proc(
                     caps_indicator::open_caps_settings(hwnd, &cfg.borrow());
                 }),
                 CMD_CHECK_UPDATES => updater::check_for_updates_async(hwnd, false),
+                CMD_WIN_ACCENT => APP_CONFIG.with(|cfg| {
+                    let mut c = cfg.borrow_mut();
+                    c.use_windows_accent = !c.use_windows_accent;
+                    theme::sync_from_config(&c);
+                    c.save();
+                }),
                 CMD_AUTOSTART => APP_CONFIG.with(|cfg| {
                     let mut c = cfg.borrow_mut();
                     c.start_with_windows = !c.start_with_windows;
@@ -310,8 +325,10 @@ unsafe extern "system" fn main_wnd_proc(
         | caps_indicator::WM_CAPS_UPDATED => {
             APP_CONFIG.with(|cfg| {
                 let loaded = AppConfig::load();
+                theme::sync_from_config(&loaded);
                 register_aot_hotkey(hwnd, &loaded);
                 caps_indicator::update_caps_config(&loaded);
+                keyboard_manager::update_keyboard_manager(&loaded);
                 *cfg.borrow_mut() = loaded;
             });
             LRESULT(0)
@@ -372,6 +389,7 @@ fn main() {
     register_hotkeys(hwnd);
 
     let initial_cfg = APP_CONFIG.with(|c| c.borrow().clone());
+    theme::sync_from_config(&initial_cfg);
     win_utils::set_autostart_enabled(initial_cfg.start_with_windows);
     fancyzones::init_fancyzones(hwnd, initial_cfg.clone());
     keyboard_manager::init_keyboard_manager(&initial_cfg);
